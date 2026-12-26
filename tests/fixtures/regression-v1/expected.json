@@ -1,0 +1,17 @@
+{
+  "v1": "fail",
+  "v2": "pass",
+  "delta": {
+    "regressed": [],
+    "redGreen": [
+      "SAVE-001"
+    ],
+    "unstable": [],
+    "changed": [],
+    "missing": [],
+    "incomplete": []
+  },
+  "visualVerdict": "untested",
+  "releaseVerdict": "review",
+  "reason": "只演示功能用例，未提供真实画面或独立验收回执。"
+}

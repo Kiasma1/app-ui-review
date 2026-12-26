@@ -147,3 +147,7 @@ frametack --help
 采集告警和重复对单独列在采集质量栏。核对重复画面后再判断场景是否覆盖。行为检查保留原报状态、证据编号及附件摘要。附件缺失或无效时，通过标为待核，失败继续显示。请只填脱敏的简短说明，报告不嵌入附件日志和路径。
 
 运行集成测试前，将 `FRAMETACK_CLI` 设为[已测试版本](https://github.com/Kiasma1/frametack/tree/120a78af8b6d814ea30a84dc9a5ee35d824e9554)的 `bin/frametack.mjs` 绝对路径，再执行 `python -B -m unittest discover -s tests`。未设置时仅运行独立测试。
+
+### 可选的后续流程
+
+[按原问题复验](references/recheck.md)时保留原画布和离线副本，新结果另存。需要[导入可信的 background-qa 正式项目回归](references/workflow.md#qa-import)时，在评审文件中明确指定 `qa`，并给 `publish` 提供 `--qa-dir … --project … --build …`。报告分别显示导入的逐次结果、手工记录和视觉发现。行为检查通过不会自动关闭视觉问题。

@@ -152,3 +152,7 @@ Check for `capture`, `audit`, `feedback`, `export`, and `track` in the help outp
 The report keeps capture alerts and duplicate pairs separate from visual findings. Check a repeated image before counting a state as covered. The behavior section retains each original verdict, evidence ID and attachment digest. Missing or invalid proof puts a claimed pass on hold and leaves a reported failure visible. Supply only redacted descriptions. The report does not embed proof logs or their paths.
 
 For the integration tests, set `FRAMETACK_CLI` to the absolute path of `bin/frametack.mjs` in [the tested checkout](https://github.com/Kiasma1/frametack/tree/120a78af8b6d814ea30a84dc9a5ee35d824e9554), then run `python -B -m unittest discover -s tests`. Without this setting only independent tests run.
+
+### Optional follow-up
+
+[Retest a finding](references/recheck.md) in a new snapshot. Keep the original board and offline copies. You can also [import a trusted background-qa project run](references/workflow.md#qa-import) with `publish --qa-dir … --project … --build …` and an explicit `qa` block in the review. The report separates imported attempts from manual checks and visual findings. A passing behavior check never closes a visual issue.

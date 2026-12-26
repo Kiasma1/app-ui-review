@@ -2,6 +2,7 @@
 import hashlib
 from io import BytesIO
 import json
+import os
 from pathlib import Path, PureWindowsPath
 import stat
 
@@ -26,7 +27,12 @@ def local_bytes(root, relative, limit=MAX_BYTES):
             raise ValueError('证据路径不能包含链接')
     if root not in path.resolve(strict=True).parents or not path.is_file():
         raise ValueError('证据须为目录内的普通文件')
+    if info.st_nlink != 1:
+        raise ValueError('证据文件不能有硬链接')
     with path.open('rb') as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(info, opened):
+            raise ValueError('读取时证据文件已变化')
         data = stream.read(limit + 1)
     if not data or len(data) > limit:
         raise ValueError('证据文件为空或过大')

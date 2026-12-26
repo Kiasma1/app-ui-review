@@ -66,7 +66,7 @@ nav button:hover{background:#f8f7ff}
 .num{font-size:12px;color:#6b7590}
 .badge{font-size:12px;font-weight:600;border-radius:6px;padding:3px 7px;display:inline-block;background:#eef1f7;color:#525c70;flex:none}
 .major,.fail{color:#aa264a;background:#ffebf0}
-.pending,.wrong,.minor,.blocked{color:#8b470b;background:#fff0db}
+.flaky,.pending,.wrong,.minor,.blocked{color:#8b470b;background:#fff0db}
 .info{color:#3a49a3;background:#e9edff}
 .pass,.verified{color:#14694e;background:#dcf5ed}
 .framehead{padding:14px 18px}
@@ -126,6 +126,7 @@ header{padding:13px 0}
 <main>
 <header><div class="row logo"><span class="mark"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="16" height="16" rx="4"/><path d="M7 2v16M7 8h11"/></svg></span>界面评审 <small class="brandnote">本地报告</small></div><a href="canvas.html">打开批注画布 <span aria-hidden="true">↗</span></a></header>
 <div class="bar lead"><div><h1 id="title"></h1><p id="summary"></p></div><div class="stats" id="stats"></div></div>
+<details id="recheck" class="card" hidden></details>
 <div class="audit">
 <details id="quality" class="card"></details>
 <details id="checks" class="card"></details>
@@ -154,12 +155,12 @@ header{padding:13px 0}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const {title,summary,frames=[],issues=[],alerts=[],duplicates=[],gaps=[],checks=[]}=JSON.parse($('data').textContent);
+const {title,summary,recheck,frames=[],issues=[],alerts=[],duplicates=[],gaps=[],checks=[]}=JSON.parse($('data').textContent);
 $('data').remove();
 function add(parent,tag,text='',cls=''){
  const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e;
 }
-const names={major:'主要问题',minor:'次要问题',info:'观察',open:'待处理',accepted:'已采纳',ready:'待复核',verified:'已复核',deferred:'暂缓',pass:'通过',fail:'未通过',blocked:'受阻',untested:'未测',
+const names={adopt:'采纳方案',reject:'弃用方案',keep:'保留方案',major:'主要问题',minor:'次要问题',info:'观察',open:'待处理',accepted:'已采纳',ready:'待复核',verified:'已复核',deferred:'暂缓',pass:'通过',fail:'未通过',blocked:'受阻',untested:'未测',
  pending:'待核',flaky:'不稳定',expected:'预期相同',wrong:'误采',stale:'证据已变化',ai:'评审批注',human:'人工批注',manual:'手工记录'};
 const labels=key=>names[key]||key;
 function frameTitle(f){
@@ -183,6 +184,20 @@ function entry(area,title,status){
  add(head,'strong',title);
  return box;
 }
+if(recheck){
+ const log=$('recheck');
+ log.hidden=false;log.open=true;
+ add(log,'summary','反馈复验 · '+recheck.rows.length+' 项');
+ add(log,'p','原修订 '+recheck.sourceRevision.slice(0,12)+' → 新修订 '+recheck.revision.slice(0,12));
+ for(const row of recheck.rows){
+  const box=entry(log,row.frame+' · '+row.id,row.reason?'pending':row.stage);
+  add(box,'small',['工作画布 '+labels(row.online||'未登记'),row.offline?'离线副本 '+labels(row.offline):'',
+                   row.stage?'当前 '+labels(row.stage):''].filter(Boolean).join(' · '));
+  if(row.after)add(box,'p','复验画框 · '+row.after);
+  if(row.comment)add(box,'p',row.comment);
+  if(row.reason)add(box,'p',row.reason,'blocked');
+ }
+}
 const quality=$('quality');
 add(quality,'summary','采集质量 · '+alerts.length+' 条告警，'+duplicates.length+' 对重复');
 quality.open=alerts.length>0||duplicates.some(d=>d.status!=='expected');
@@ -202,11 +217,18 @@ $('checks').open=checks.some(c=>c.status!=='pass');
 if(!checks.length)add($('checks'),'p','没有操作记录。截图不能证明交互通过。','check');
 for(const c of checks){
  const box=entry($('checks'),[c.caseId,c.title].filter(Boolean).join(' · '),c.status);
- add(box,'small',[labels(c.source),c.reportedStatus?'原报'+labels(c.reportedStatus):'',c.frameId].filter(Boolean).join(' · '));
+ const origin=c.source==='background-qa/regression-v1'?(c.manual?'QA 人工实测':'QA 自动回归'):labels(c.source);
+ add(box,'small',[origin,c.reportedStatus?'原报'+labels(c.reportedStatus):'',c.frameId].filter(Boolean).join(' · '));
+ if(c.runId)add(box,'p',[c.project,c.runId,c.build].join(' · '));
  if(c.proofGap)add(box,'p','证据待核 · '+c.proofGap,'blocked');
  if(c.expected)add(box,'p','预期 · '+c.expected);
  if(c.actual)add(box,'p','观察 · '+c.actual);
  if(c.detail)add(box,'p',c.detail);
+ for(const a of c.attempts||[]){
+  add(box,'p',['第 '+(a.attemptIndex+1)+' 次',labels(a.status),a.reason].filter(Boolean).join(' · '));
+  if(a.actual&&a.actual!==a.reason)add(box,'p','观察 · '+a.actual);
+  if(a.evidenceId)add(box,'small','证据 '+a.evidenceId+' · SHA-256 '+a.sha256);
+ }
  if(c.evidenceId)add(box,'p','证据 · '+c.evidenceId);
  if(c.sha256)add(box,'small','SHA-256 · '+c.sha256);
 }
@@ -262,7 +284,7 @@ function show(){
  const f=frame,tags=notes.get(f.id);
  $('name').textContent=frameTitle(f);
  $('meta').replaceChildren();
- for(const text of [f.platform,f.version,f.device,f.web?'':f.width+' × '+f.height,f.scale?f.scale+'×':''].filter(Boolean))add($('meta'),'span',text);
+ for(const text of [f.platform,f.version,f.build?.slice(0,12),f.device,f.web?'':f.width+' × '+f.height,f.scale?f.scale+'×':''].filter(Boolean))add($('meta'),'span',text);
  $('source').textContent=[f.group,f.caseId,f.mode,f.reviewed?'已审阅':'未审阅'].filter(Boolean).join(' · ');
  $('preview').src=f.image;$('preview').alt=frameTitle(f);
  for(const id of ['swap','compare']){

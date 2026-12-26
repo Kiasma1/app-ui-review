@@ -84,7 +84,7 @@ def canvas(*args):
     return run.stdout
 
 
-def plan_inputs(plan):
+def plan_inputs(plan, previous=None):
     config = read(plan)
     label(config["title"])
     specs, items, gaps, ids = {}, [], [], set()
@@ -127,7 +127,7 @@ def plan_inputs(plan):
                 w, h, ratio = v["width"], v["height"], v.get("scale", scale or 1)
                 for s in case["states"]:
                     name = f"{key}-{w}x{h}@{ratio:g}x-{filename(s['name'])}"
-                    variants.append((name, ratio, s["name"]))
+                    variants.append((name, v.get("scale", scale), s["name"]))
         else:
             require(not set(case) & {"viewports", "states", "steps"}, "原生截图不执行网页步骤")
             variants = [(key, scale, state)]
@@ -139,7 +139,13 @@ def plan_inputs(plan):
             spec = dict(id=name, caseId=key, title=title, group=group, state=step, device=device, version=version,
                         platform=platform, scale=ratio, mode=MODES[mode], sourceHash=sha,
                         frame=f"{group}/{name}.html", parent=case.get("parent", ""), web=web)
-            if spec["parent"]:
+            for field in ("build", "theme", "font", "input"):
+                if field in case or field in target:
+                    spec[field] = label(case.get(field, target.get(field)))
+            if previous is not None:
+                require(not web and spec["parent"] in previous, "复验需要对应旧帧的原图")
+                base["parent"] = previous[spec["parent"]]["frame"]
+            elif spec["parent"]:
                 old = specs[spec["parent"].casefold()]
                 require(old["id"] == spec["parent"] and ratio is not None and
                         all(old[k] == spec[k] for k in ("platform", "device", "state", "scale", "mode")),
@@ -300,6 +306,16 @@ def publish(args):
         if d["status"] == "wrong":
             target = d["pair"][1]
             gaps.append(dict(id=target, title=by_id[target]["title"], reason="误采，需重采 · " + d["reason"]))
+    params = [getattr(args, name, None) for name in ("qa_dir", "project", "build")]
+    if "qa" in review or any(params):
+        from import_qa import import_run
+        wrong = {d["pair"][1] for d in duplicates if d["status"] == "wrong"}
+        qa = import_run(*params, review.get("qa"), [f for f in frames if f["id"] not in wrong])
+        gaps.extend(qa["gaps"])
+        for case in qa["checks"]:
+            if any(c.get("caseId") == case["caseId"] and c["status"] != case["status"] for c in checks):
+                gaps.append(dict(id=case["caseId"], title="行为结果不一致", reason="保留两份记录，需按原条件补测"))
+        checks.extend(qa["checks"])
     notes, links = pins(review, by_id, reviewed, evidence["alerts"])
     require(not (root / "report.html").exists() and not (root / "canvas.html").exists(),
             "保留旧评审。后续反馈用 frametack feedback、track、export")
@@ -337,6 +353,11 @@ def publish(args):
                 counts=result["counts"], report=str(root / "report.html"), board=str(board))
 
 
+def run_recheck(args):
+    from recheck import recheck
+    return recheck(args)
+
+
 def main():
     parser = argparse.ArgumentParser(description="本机应用界面审核 · 采集、覆盖检查与画布交付",
           epilog="示例  review.py collect plan.json run-01   /   review.py publish run-01 review.json")
@@ -348,7 +369,17 @@ def main():
     p = subs.add_parser("publish", help="整理已审画面和测试证据，离线生成评审报告与画布")
     p.add_argument("folder", type=Path)
     p.add_argument("review", type=Path)
+    p.add_argument("--qa-dir", type=Path, help="可信的正式项目回归目录，只读")
+    p.add_argument("--project", help="本次评审预期项目")
+    p.add_argument("--build", help="本次评审预期构建指纹")
     p.set_defaults(run=publish)
+    p = subs.add_parser("recheck", help="在新目录复验工作画布与离线反馈，保留原版本")
+    p.add_argument("folder", type=Path)
+    p.add_argument("request", type=Path)
+    p.add_argument("out", type=Path)
+    p.add_argument("--offline", type=Path, help="用户另存的离线反馈文件")
+    p.add_argument("--apply", action="store_true", help="已核对修复授权和实测结果，在新画布记录复验事件")
+    p.set_defaults(run=run_recheck)
     args = parser.parse_args()
     try:
         print(json.dumps(args.run(args), ensure_ascii=False))

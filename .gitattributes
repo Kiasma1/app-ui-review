@@ -1,0 +1,2 @@
+# SHA-256 references cover exact JSON bytes, including line endings.
+tests/fixtures/regression-v1/** -text

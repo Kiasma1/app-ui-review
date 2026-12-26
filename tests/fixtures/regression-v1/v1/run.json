@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "RUN-001",
+  "project": "DemoNotes",
+  "build": "7acc5e8111d8c9370f4b07a0c7886c5d81fa110d8829fc2a45e973c3ec076c7d",
+  "suiteHash": "cd558e9941454e13c6dadb7a8c9793f791f604fd3aca1617097452d12d1c8de9",
+  "start": "2026-12-26T14:25:16.103Z",
+  "end": "2026-12-26T14:25:16.105Z",
+  "audit": {
+    "project": "DemoNotes",
+    "features": 1,
+    "entries": 1,
+    "cases": 1,
+    "bugs": 0,
+    "testsChecked": true,
+    "problems": {
+      "added": [],
+      "missing": [],
+      "noCase": [],
+      "withoutEntry": [],
+      "newTests": [],
+      "missingTests": []
+    },
+    "ok": true
+  },
+  "plan": {
+    "mode": "full",
+    "effective": "full",
+    "changed": [],
+    "unknown": [],
+    "impact": [],
+    "ids": [
+      "SAVE-001"
+    ]
+  },
+  "summary": {
+    "total": 1,
+    "counts": {
+      "pass": 0,
+      "fail": 1,
+      "blocked": 0,
+      "untested": 0,
+      "flaky": 0,
+      "pending": 0
+    },
+    "executed": 1,
+    "executionPct": 100,
+    "passPctOfAll": 0,
+    "passPctOfExecuted": 0,
+    "groups": [
+      {
+        "id": "EDITOR",
+        "total": 1,
+        "pass": 0,
+        "executed": 1
+      }
+    ]
+  },
+  "automated": 1,
+  "bugs": [],
+  "rows": [
+    {
+      "id": "SAVE-001",
+      "status": "fail",
+      "attempts": [
+        {
+          "status": "fail",
+          "reason": "合成场景，重开后读到旧版正文",
+          "evidence": "proof/reopen.json"
+        }
+      ],
+      "oracle": "44b18799385e2ec4c8096aadf1ba1bfa62d1d55abbc99c75342e2eb457a45d14",
+      "selected": true
+    }
+  ],
+  "findings": [
+    {
+      "caseId": "SAVE-001",
+      "linked": [],
+      "action": "triage",
+      "title": "保存并重开",
+      "priority": "P0",
+      "steps": [
+        "将正文改成新版正文",
+        "保存",
+        "关闭文档后重开"
+      ],
+      "expect": "新版正文",
+      "observed": [
+        {
+          "status": "fail",
+          "reason": "合成场景，重开后读到旧版正文",
+          "evidence": "proof/reopen.json"
+        }
+      ],
+      "build": "7acc5e8111d8c9370f4b07a0c7886c5d81fa110d8829fc2a45e973c3ec076c7d",
+      "runId": "RUN-001"
+    }
+  ],
+  "automatedOK": false,
+  "complete": false,
+  "artifacts": {
+    "ok": true,
+    "subject": "synthetic-fixture",
+    "after": []
+  },
+  "drift": []
+}

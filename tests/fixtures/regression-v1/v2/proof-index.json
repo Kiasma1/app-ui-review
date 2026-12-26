@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "project": "DemoNotes",
+  "build": "8f7f34dc8daa2d0999d46b7c7a2ffdebcbabc93afd203b17c5b20e9c095910ad",
+  "runId": "RUN-002",
+  "suiteHash": "cd558e9941454e13c6dadb7a8c9793f791f604fd3aca1617097452d12d1c8de9",
+  "runFileSha256": "d22f12b4b69e791607331d837a8c59d999bbb60dc885c64fde08faaa4eba9283",
+  "entries": [
+    {
+      "caseId": "SAVE-001",
+      "attemptIndex": 0,
+      "oracle": "44b18799385e2ec4c8096aadf1ba1bfa62d1d55abbc99c75342e2eb457a45d14",
+      "actual": "新版正文",
+      "path": "proof/reopen.json",
+      "mediaType": "application/json",
+      "sha256": "17934f21f563d865248b8cf2f4405c390a1bc5346de4d64a8ab62048f78624e7"
+    }
+  ]
+}
