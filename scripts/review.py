@@ -1,4 +1,4 @@
-"""Prepare an evidence-backed review using the installed HTML Canvas CLI."""
+"""Prepare an evidence-backed review using the installed FrameTack CLI."""
 import argparse
 import base64
 import hashlib
@@ -46,14 +46,34 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def canvas(*args):
+def canvas_command():
+    """Use a trusted checkout, a global FrameTack install, or the legacy enhanced CLI."""
+    override = os.environ.get("FRAMETACK_CLI")
+    if override:
+        entry = Path(override)
+        require(entry.is_absolute() and entry.is_file() and entry.suffix == ".mjs",
+                "FRAMETACK_CLI 需要指向可信的 bin/frametack.mjs 绝对路径")
+        return ["node", str(entry)]
+
     if os.name == "nt":
-        cli = Path(os.environ["APPDATA"]) / "npm/node_modules/@tt-a1i/html-canvas/bin/html-canvas.mjs"
-        require(cli.is_file(), f"缺少本地增强版 HTML Canvas · {cli}")
-        command = ["node", str(cli)]
+        # Use the npm entry directly. A .cmd shim would route file paths through cmd.exe.
+        roots = [Path(os.environ["APPDATA"]) / "npm"] if os.environ.get("APPDATA") else []
+        roots.extend(Path(p) for p in os.get_exec_path() if Path(p).is_absolute() and Path(p) != Path.cwd())
+        for package in ("frametack/bin/frametack.mjs", "@tt-a1i/html-canvas/bin/html-canvas.mjs"):
+            for prefix in dict.fromkeys(roots):
+                entry = prefix / "node_modules" / package
+                if entry.is_file():
+                    return ["node", str(entry)]
     else:
-        require(shutil.which("html-canvas"), "未发现 html-canvas")
-        command = ["html-canvas"]
+        for name in ("frametack", "html-canvas"):
+            executable = shutil.which(name)
+            if executable and Path(executable).is_absolute():
+                return [executable]
+    raise ValueError("请安装 FrameTack · https://github.com/Kiasma1/frametack")
+
+
+def canvas(*args):
+    command = canvas_command()
     run = subprocess.run([*command, *map(str, args)], check=True, stdout=subprocess.PIPE,
                          encoding="utf-8", timeout=600)
     return run.stdout
@@ -211,7 +231,7 @@ def publish(args):
         checks.append(dict(title=label(c["title"]), status=c["status"], detail=label(c["detail"])))
     notes = pins(review, by_id, reviewed)
     require(not (root / "report.html").exists() and not (root / "canvas.html").exists(),
-            "保留旧评审。后续反馈用 html-canvas feedback、track、export")
+            "保留旧评审。后续反馈用 frametack feedback、track、export")
     current = json.loads(canvas("feedback", board, "--json"))
     # If export was interrupted, only resume the identical annotated revision.
     receipt = root / "annotation-receipt.json"

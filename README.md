@@ -18,8 +18,8 @@ flowchart LR
     R -.-> Q["background-qa<br/>Run app tests"]
     Q -.-> K["kiri-desktop<br/>Isolate the session"]
     R -.-> D["design-intelligence<br/>Assess the layout"]
-    R -.-> H["html-canvas<br/>Guide annotations"]
-    H -.-> C["HTML Canvas CLI<br/>Enhanced edition"]
+    R -.-> H["frametack skill<br/>Guide annotations"]
+    H -.-> C["FrameTack CLI<br/>Capture and export"]
     R --> P["review.py<br/>Build the report"]
     P --> C
 ```
@@ -28,7 +28,7 @@ Dotted lines show optional tools. Solid lines trace the calls required to genera
 
 - **Exercise the app.** Use [background-qa](https://github.com/Kiasma1/codex-background-qa) or your project's tests to capture screens and record what happened. For an isolated Linux desktop or Chromium session, `background-qa` can use [kiri-desktop](https://github.com/Kiasma1/kiri-desktop). Test native Windows behavior on Windows.
 - **Review the design.** The `design-intelligence` skill can help a reviewer check visual hierarchy, reading order, contrast, and overlaps. A person or an agent with vision should inspect the original images.
-- **Discuss a specific spot.** The `html-canvas` skill explains how to use the board. The enhanced HTML Canvas command-line tool handles capture and export. They are separate installs. See [Reports and annotations](#reports-and-annotations).
+- **Discuss a specific spot.** [FrameTack](https://github.com/Kiasma1/frametack) imports screenshots, captures offline HTML pages, and exports a board where you can pin comments. Its optional [agent skill](https://github.com/Kiasma1/frametack/tree/main/skills/frametack) explains how to review and track fixes. See [Reports and annotations](#reports-and-annotations) for setup.
 
 ## Review workflow
 
@@ -125,10 +125,14 @@ checks you couldn't run as untested.
 
 ## Reports and annotations
 
-**A vision-capable agent can return a table of findings without a CLI.** To run `collect` and `publish` in [review.py](scripts/review.py), you need local command execution, Python 3, Pillow, Node.js 22+, and the **enhanced HTML Canvas CLI**. Capturing offline HTML pages also requires Python Playwright and a browser.
+**A vision-capable agent can return a table of findings without a CLI.** To run `collect` and `publish` in [review.py](scripts/review.py), you need local command execution, Python 3, Pillow, Node.js 22+, and the [FrameTack CLI](https://github.com/Kiasma1/frametack). Capturing offline HTML pages also requires Python Playwright and a browser.
 
-> [!IMPORTANT]
-> This repository does not include the enhanced CLI. The examples use `0.2.0-local.1`. Check that `html-canvas --help` lists `capture`, `audit`, `feedback`, and `export`. Tracking fixes also requires `track`. The [upstream HTML Canvas](https://github.com/tt-a1i/html-canvas) prototype viewer lacks some of these commands.
+```sh
+npm install -g https://github.com/Kiasma1/frametack/archive/refs/heads/main.tar.gz
+frametack --help
+```
+
+Check for `capture`, `audit`, `feedback`, `export`, and `track` in the help output. To use a trusted local checkout, set `FRAMETACK_CLI` to the absolute path of `bin/frametack.mjs`. By default, `review.py` looks for `frametack` first and falls back to the earlier enhanced `html-canvas` CLI.
 
 | To do this | Open |
 | --- | --- |

@@ -18,8 +18,8 @@ flowchart LR
     R -.-> Q["background-qa<br/>后台操作与取证"]
     Q -.-> K["kiri-desktop<br/>隔离桌面或浏览器"]
     R -.-> D["design-intelligence<br/>辅助视觉评审"]
-    R -.-> H["html-canvas<br/>画布操作指南"]
-    H -.-> C["HTML Canvas CLI<br/>增强版采集与导出"]
+    R -.-> H["frametack 技能<br/>画布操作指南"]
+    H -.-> C["FrameTack CLI<br/>采集与导出"]
     R --> P["review.py<br/>生成报告与画布"]
     P --> C
 ```
@@ -28,7 +28,7 @@ flowchart LR
 
 - **要操作应用**，可用 [background-qa](https://github.com/Kiasma1/codex-background-qa) 或项目已有测试取得截图和操作记录。需要独立的 Linux 桌面或 Chromium 时，`background-qa` 还可选用 [kiri-desktop](https://github.com/Kiasma1/kiri-desktop)。Windows 原生窗口仍需在 Windows 上验证。
 - **要判断设计**，可用 `design-intelligence` 辅助检查信息层级、阅读顺序、对比度和遮挡。由能看图的 Agent 或人工对照原图做判断。
-- **要在图上讨论**，`html-canvas` 这个 Skill 说明如何操作画布。实际执行采集和导出的是增强版命令行工具。两者分开安装，详见[报告与画布](#报告与画布)。
+- **要在图上讨论**，用 [FrameTack](https://github.com/Kiasma1/frametack) 导入截图、采集离线网页，并导出可批注的交互画布。配套的 [frametack 技能](https://github.com/Kiasma1/frametack/tree/main/skills/frametack) 提供审图和跟踪修复的操作指南，可按需安装。安装方法见[报告与画布](#报告与画布)。
 
 ## 评审流程
 
@@ -120,10 +120,14 @@ git clone https://github.com/Kiasma1/app-ui-review.git
 
 ## 报告与画布
 
-**用能看图的 Agent 输出评审表，无需安装命令行工具。** 要运行 [review.py](scripts/review.py) 的 `collect` 和 `publish`，需要本地命令执行权限、Python 3、Pillow、Node.js 22+ 和**增强版 HTML Canvas CLI**。采集离线网页还需 Playwright 和浏览器。
+**用能看图的 Agent 输出评审表，无需安装命令行工具。** 要运行 [review.py](scripts/review.py) 的 `collect` 和 `publish`，需要本地命令执行权限、Python 3、Pillow、Node.js 22+ 和 [FrameTack CLI](https://github.com/Kiasma1/frametack)。采集离线网页还需 Playwright 和浏览器。
 
-> [!IMPORTANT]
-> 本仓库未附带增强版 CLI。示例使用 `0.2.0-local.1`。请检查 `html-canvas --help` 是否列出 `capture`、`audit`、`feedback` 和 `export`，跟踪复验另需 `track`。[上游 HTML Canvas](https://github.com/tt-a1i/html-canvas) 的原型评审功能不能覆盖这些命令。
+```sh
+npm install -g https://github.com/Kiasma1/frametack/archive/refs/heads/main.tar.gz
+frametack --help
+```
+
+确认帮助中列出了 `capture`、`audit`、`feedback`、`export` 和 `track`。使用可信的本地源码时，可将 `FRAMETACK_CLI` 设为 `bin/frametack.mjs` 的绝对路径。默认情况下，`review.py` 优先查找 `frametack`，找不到时兼容原先的增强版 `html-canvas`。
 
 | 想做的事 | 打开哪个文件 |
 | --- | --- |

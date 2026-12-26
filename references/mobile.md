@@ -14,7 +14,7 @@
 
 走主流程 `scripts/review.py` 时，在 `targets` 填 `platform` 为 `Android` 或 `iOS`，并记录 `device` 和 `version`。本轮确认过的模拟器用 `mode: emulator`，离屏测试用 `offscreen`，仅有外部截图用 `screenshot`。把图片路径放入对应的 `cases[].source`，用 `stepsText` 记录到达方式或证据边界。未测的手势或键盘交互另列 `gap`。
 
-单独使用 HTML Canvas 时，可将下例保存为 `capture.json`，图片路径相对于该文件。两种入口的 `scale` 都取物理像素与逻辑尺寸之比。若未知则省略，在描述里注明“缩放未知，仅核看原图像素”，不据此推算触控区域或关闭涉及逻辑尺寸的问题。
+单独使用 [FrameTack](https://github.com/Kiasma1/frametack) 时，可将下例保存为 `capture.json`，图片路径相对于该文件。两种入口的 `scale` 都取物理像素与逻辑尺寸之比。若未知则省略，在描述里注明“缩放未知，仅核看原图像素”，不据此推算触控区域或关闭涉及逻辑尺寸的问题。
 
 ```json
 {"items":[
@@ -23,7 +23,7 @@
 ]}
 ```
 
-执行 `html-canvas capture capture.json --out review`，再沿主流程扫描、审图与批注。原图非静态、EXIF 旋转、超过 6 MiB 或 2400 万像素时保留原件并记录失败。版本复核应匹配任务、平台、机型、方向、主题、字体、键盘状态、尺寸与缩放。
+执行 `frametack capture capture.json --out review`，再沿主流程扫描、审图与批注。原图非静态、EXIF 旋转、超过 6 MiB 或 2400 万像素时保留原件并记录失败。版本复核应匹配任务、平台、机型、方向、主题、字体、键盘状态、尺寸与缩放。
 
 ## 在已经运行的专用模拟器里补一帧
 

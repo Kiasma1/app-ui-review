@@ -15,14 +15,16 @@
     └── review.json
 ```
 
-**先检查依赖。** 运行脚本需要 Node.js 22+、Python 3、Pillow 和增强版 HTML Canvas CLI。网页采集还需要 Python Playwright 及 Chromium、Chrome 或 Edge。Windows 上 `review.py` 固定调用下面的路径，其他系统用可信 `PATH` 中的 `html-canvas`。
+**先检查依赖。** 运行脚本需要 Node.js 22+、Python 3、Pillow 和 [FrameTack CLI](https://github.com/Kiasma1/frametack)。网页采集还需要 Python Playwright 及 Chromium、Chrome 或 Edge。首次安装 FrameTack 时执行下方的 `npm install` 命令。
 
 ```powershell
 node --version
 python -I -B -c "from PIL import Image; print(Image.__version__)"
-$canvas = "$env:APPDATA\npm\node_modules\@tt-a1i\html-canvas\bin\html-canvas.mjs"
-node $canvas --help
+npm install -g https://github.com/Kiasma1/frametack/archive/refs/heads/main.tar.gz
+frametack --help
 ```
+
+`review.py` 默认优先使用 `frametack`，也兼容旧的增强版 `html-canvas`。要直接使用可信的本地源码，请将 `FRAMETACK_CLI` 设为 `bin/frametack.mjs` 的绝对路径。设置该变量后，可在 PowerShell 中用 `node "$env:FRAMETACK_CLI" --help` 核对入口。手动运行下文命令时，可用 `node "$env:FRAMETACK_CLI"` 代替 `frametack`。
 
 确认有 `capture`、`audit --scan`、`audit --findings`、`feedback --json` 和 `export`。跟踪复验另需 `track`。若缺少命令，先保留清单，用原图做静态评审。
 
@@ -138,11 +140,13 @@ python -I -B -X utf8 $tool collect plan.json run-01
 
 ```powershell
 python -I -B -X utf8 $tool publish run-01 review.json
-html-canvas run-01/board --reuse --no-open
-html-canvas url run-01/board
-html-canvas feedback run-01/board --json
+frametack run-01/board --reuse --no-open
+
+# 保持画布服务运行，在同一目录另开终端查询地址和批注。
+frametack url run-01/board
+frametack feedback run-01/board --json
 ```
 
 publish 仅写入本机，保留 report.html、canvas.html、feedback.json 以及原画布。前两份同目录便于互跳。报告是审图时的快照。服务器保持运行时使用回环 URL。离线批注通过“保存副本”交回，再对该文件调用 feedback。两条反馈渠道彼此独立。原图变化、修订冲突和过期证据必须先重新核对。行为测试与视觉审阅各报覆盖范围。
 
-修复获准后沿用问题编号，以相同前提再采集。对照本次及上次 evidence 的 platform、device、state、mode、尺寸和比例，缺一就先补同条件证据。在原画布按 html-canvas 的说明使用 capture --append，parent 指向旧 frame 路径。按真实决定用 track 和 --revision 从 accepted 转 ready，复验通过后 verified 引用新 evidence，未通过退回 open。审查仍需用户决定时保持 open。复验记录另存新快照。
+修复获准后沿用问题编号，以相同前提再采集。对照本次及上次 evidence 的 platform、device、state、mode、尺寸和比例，缺一就先补同条件证据。按 [FrameTack 的复核指南](https://github.com/Kiasma1/frametack/blob/main/skills/frametack/SKILL.md) 执行 `frametack capture next.json --append run-01/board`，用 `parent` 指向旧画框路径。按真实决定用 track 和 --revision 从 accepted 转 ready，复验通过后 verified 引用新 evidence，未通过退回 open。审查仍需用户决定时保持 open。复验记录另存新快照。

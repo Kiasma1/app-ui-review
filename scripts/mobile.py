@@ -78,7 +78,7 @@ def ios(device, app):
 
 def dimensions(raw):
     from PIL import Image
-    require(len(raw) <= 6 * 1024**2, "原图超过 HTML Canvas 的单图上限")
+    require(len(raw) <= 6 * 1024**2, "原图超过 FrameTack 的单图上限")
     require(raw.endswith(bytes.fromhex("0000000049454e44ae426082")), "PNG 末尾无效")
     with Image.open(io.BytesIO(raw), formats=["PNG"]) as image:
         require(image.width * image.height <= 24_000_000 and not image.is_animated, "需单帧，最多 2400 万像素")
