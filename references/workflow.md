@@ -136,6 +136,29 @@ python -I -B -X utf8 $tool collect plan.json run-01
 }
 ```
 
+#### 采集质量和行为检查
+
+一个场景（`caseId`）可生成多个视口或步骤帧。审图用各自的帧 `id`。采集告警保留在原画布，报告按画框和批注编号分开显示。确认是产品问题后，在同一画框新增独立编号的视觉发现并用 `alertId` 指向原告警，例如 `"alertId":"auto-blank"`。不要重复提交自动批注。
+
+以下为 `review.json` 的可选片段。仅在台账含该重复对时填写 `duplicates`，保留原顺序。未填写时默认为 `pending`（待核），核实后选 `expected`（预期相同）或 `wrong`（后帧误采），填写原因。误采自动列入覆盖缺口。单帧误采则在计划另记缺口，保留原件重新取证。
+
+```json
+{
+  "duplicates": [{"pair":["list","back"],"status":"expected","reason":"返回列表，筛选条件保持不变"}],
+  "checks": [{
+    "caseId":"SAVE-01","title":"保存后重开","status":"fail","detail":"同一测试账户中的临时文稿",
+    "expected":"重开后保留新标题","actual":"重开后恢复旧标题",
+    "evidenceId":"LOG-01","evidence":"proof/reopen.log"
+  }]
+}
+```
+
+`pass` 和 `fail` 请记录用例编号、预期和实际观察，在 `evidence` 填写获准的本次评审目录（`review.json` 所在目录）内的相对路径。只接受普通文件，不跟随链接。附件最多 16 MiB，可用非空 UTF-8 文本（txt、log、md、csv）、JSON、JSONL 或静态 PNG、JPEG、WebP。建议在记录时用 `sha256` 绑定原始字节。未填写证据编号时使用摘要前 16 位。
+
+发布器检查文件格式与摘要，不能判断业务断言是否成立。附件缺失、摘要不符或断言记录不全时，保留原报与说明，将通过改为待核，失败保留。未执行用 `untested`，受阻用 `blocked`。报告只记录附件编号和摘要。不要在标题、观察或说明中粘贴绝对路径、个人数据或原始日志。画布的 `counts` 含扫描批注，产品发现数以报告的 `findings` 为准。
+
+<a id="recheck"></a>
+
 ### 3　交付和后续反馈
 
 ```powershell

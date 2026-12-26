@@ -12,6 +12,11 @@ import subprocess
 import sys
 import tempfile
 
+# Resolve installed sibling modules even under python -I.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from attachments import inspect_file
+from dashboard import render
+
 MODES = {"hidden": "隐藏桌面", "offscreen": "离屏渲染", "emulator": "隔离模拟器",
          "device": "真机测试产物", "screenshot": "仅截图", "web": "无头浏览器"}
 
@@ -131,7 +136,7 @@ def plan_inputs(plan):
             require(sha == case["sha256"].lower(), f"输入摘要变化 {key}")
         for name, ratio, step in variants:
             require(name.casefold() not in specs, f"画框重名 {name}")
-            spec = dict(id=name, title=title, group=group, state=step, device=device, version=version,
+            spec = dict(id=name, caseId=key, title=title, group=group, state=step, device=device, version=version,
                         platform=platform, scale=ratio, mode=MODES[mode], sourceHash=sha,
                         frame=f"{group}/{name}.html", parent=case.get("parent", ""), web=web)
             if spec["parent"]:
@@ -191,18 +196,84 @@ def extract(data):
     return hit[1].decode("ascii"), digest(base64.b64decode(hit[2], validate=True))
 
 
-def pins(review, by_id, reviewed):
-    notes, used = [], set()
+def check_record(root, check):
+    """A missing proof must never promote a pass or erase a reported failure."""
+    reported = check["status"]
+    require(reported in ("pass", "fail", "blocked", "untested", "pending"), "无效测试状态")
+    record = dict(title=label(check["title"]), status=reported, reportedStatus=reported,
+                  detail=label(check["detail"]), source="manual")
+    for k in ("caseId", "evidenceId", "expected", "actual"):
+        if k in check:
+            record[k] = filename(check[k]) if k.endswith("Id") else label(check[k])
+    if reported in ("pass", "fail"):
+        try:
+            sha = inspect_file(root, check.get("evidence"), check.get("sha256"))
+            record["sha256"] = sha
+            record.setdefault("evidenceId", sha[:16])
+            if not all(k in record for k in ("caseId", "expected", "actual")):
+                raise ValueError("缺少用例编号、预期或实际观察")
+        except ValueError as error:
+            record["proofGap"] = str(error)
+            if reported == "pass":
+                record["status"] = "pending"
+    return record
+
+
+def duplicate_reviews(review, evidence):
+    pairs = {tuple(pair): dict(pair=pair, status="pending") for pair in evidence["duplicates"]}
+    seen = set()
+    for row in review.get("duplicates", []):
+        pair = tuple(row["pair"])
+        require(pair in pairs and pair not in seen, "重复对未知或已标注")
+        seen.add(pair)
+        status = row["status"]
+        require(status in ("pending", "expected", "wrong"), "无效重复对状态")
+        pairs[pair]["status"] = status
+        if status != "pending" or "reason" in row:
+            pairs[pair]["reason"] = label(row["reason"])
+    return list(pairs.values())
+
+
+def pins(review, by_id, reviewed, alerts):
+    notes, used, links = [], set(), {}
+    scans = {(r["frame"], r["id"]) for r in alerts}
     for f in review["issues"]:
         item, key = f["frame"], filename(f["id"])
-        require(item in reviewed and key not in used, f"批注未审或编号重复 {key}")
-        used.add(key)
+        require(item in reviewed, f"批注未审 {key}")
+        frame = by_id[item]["frame"]
+        require((frame, key) not in used | scans, f"编号重复 {key}")
+        used.add((frame, key))
+        if "alertId" in f:
+            alert = filename(f["alertId"])
+            require((frame, alert) in scans, "采集告警与画框不符")
+            links[frame, key] = alert
         require(f["severity"] in {"major", "minor", "info"}, "无效级别")
         require(all(type(f[c]) in {int, float} and math.isfinite(f[c]) and 0 <= f[c] <= 1
                     for c in ("x", "y")), "坐标须是 0–1 的比例")
         notes.append(dict(id=key, frame=by_id[item]["frame"], x=f["x"], y=f["y"],
                           severity=f["severity"], text=label(f["text"])))
-    return notes
+    return notes, links
+
+
+def findings(result, ids, links):
+    # FrameTack includes scan notes in feedback. Read each note once per board and frame.
+    issues, alerts, seen = [], [], set()
+    for note in result["issues"]:
+        key = (note["frame"], note["id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        meta = note.get("issue", {})
+        source = meta.get("source", "human")
+        row = dict(frame=ids[note["frame"]], id=note["id"], text=note["text"], x=note["x"], y=note["y"],
+                   source=source, severity=meta.get("severity", "minor"), stage=note["stage"])
+        if key in links:
+            row["alertId"] = links[key]
+        if source == "scan":
+            alerts.append(row)
+        else:
+            issues.append(row)
+    return issues, alerts
 
 
 def publish(args):
@@ -222,14 +293,14 @@ def publish(args):
         require(digest(data) == f["hash"], f"审图后画面已改变 {f['id']}")
         f["image"], _ = extract(data)
         f["reviewed"] = f["id"] in reviewed
-    checks = []
-    for c in review.get("checks", []):
-        require(c["status"] in ("pass", "fail", "blocked", "untested"), "无效测试状态")
-        if c["status"] in ("pass", "fail"):
-            proof = args.review.parent / label(c["evidence"])
-            require(proof.is_file() and proof.stat().st_size, f"缺少操作证据 {proof.name}")
-        checks.append(dict(title=label(c["title"]), status=c["status"], detail=label(c["detail"])))
-    notes = pins(review, by_id, reviewed)
+    checks = [check_record(args.review.parent, c) for c in review.get("checks", [])]
+    duplicates = duplicate_reviews(review, evidence)
+    gaps = list(evidence["gaps"])
+    for d in duplicates:
+        if d["status"] == "wrong":
+            target = d["pair"][1]
+            gaps.append(dict(id=target, title=by_id[target]["title"], reason="误采，需重采 · " + d["reason"]))
+    notes, links = pins(review, by_id, reviewed, evidence["alerts"])
     require(not (root / "report.html").exists() and not (root / "canvas.html").exists(),
             "保留旧评审。后续反馈用 frametack feedback、track、export")
     current = json.loads(canvas("feedback", board, "--json"))
@@ -247,13 +318,10 @@ def publish(args):
                 save(receipt, dict(marker, revision=result["revision"]))
         else:
             result = current
-    issues = [dict(frame=ids[n["frame"]], id=n["id"], text=n["text"], x=n["x"], y=n["y"],
-                   severity=n["issue"]["severity"], stage=n["stage"]) for n in result["issues"]]
+    issues, alerts = findings(result, ids, links)
     model = dict(title=evidence["title"], summary=summary, frames=frames, issues=issues,
-                 gaps=evidence["gaps"], checks=checks)
-    # Import the sibling renderer only from this installed skill, even with python -I.
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from dashboard import render
+                 boardName=board.name, revision=result["revision"], alerts=alerts,
+                 gaps=gaps, checks=checks, duplicates=duplicates)
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         page = Path(tmp) / "canvas.html"
         canvas("export", board, "--out", page)
@@ -265,6 +333,7 @@ def publish(args):
                 dest.write((Path(tmp) / name).read_bytes())
     save(root / "feedback.json", back)
     return dict(captured=len(frames), reviewed=len(reviewed), gaps=len(model["gaps"]),
+                alerts=len(alerts), findings=len(issues), duplicates=len(duplicates),
                 counts=result["counts"], report=str(root / "report.html"), board=str(board))
 
 

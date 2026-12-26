@@ -26,11 +26,15 @@ flowchart LR
 
 虚线表示按需协作，实线表示生成报告时的脚本调用。
 
-- **要操作应用**，可用 [background-qa](https://github.com/Kiasma1/codex-background-qa) 或项目已有测试取得截图和操作记录。需要独立的 Linux 桌面或 Chromium 时，`background-qa` 还可选用 [kiri-desktop](https://github.com/Kiasma1/kiri-desktop)。Windows 原生窗口仍需在 Windows 上验证。
+- **要操作应用**，可用 [background-qa](https://github.com/Kiasma1/agent-background-qa) 或项目已有测试取得截图和操作记录。需要独立的 Linux 桌面或 Chromium 时，`background-qa` 还可选用 [kiri-desktop](https://github.com/Kiasma1/kiri-desktop)。Windows 原生窗口仍需在 Windows 上验证。
 - **要判断设计**，可用 `design-intelligence` 辅助检查信息层级、阅读顺序、对比度和遮挡。由能看图的 Agent 或人工对照原图做判断。
 - **要在图上讨论**，用 [FrameTack](https://github.com/Kiasma1/frametack) 导入截图、采集离线网页，并导出可批注的交互画布。配套的 [frametack 技能](https://github.com/Kiasma1/frametack/tree/main/skills/frametack) 提供审图和跟踪修复的操作指南，可按需安装。安装方法见[报告与画布](#报告与画布)。
 
 ## 评审流程
+
+- **仅截图。** 审图后列明未测交互，交付后结束，无须扫描项目或启动应用。
+- **获准运行应用。** 盘点任务范围内的入口和状态，在隔离环境采集。缺少 FrameTack 时仍可交文字表。
+- **已有报告。** 先核对版本、问题编号和最新反馈，只复查相关项目。缺少新证据时保留待核。
 
 ```mermaid
 flowchart TD
@@ -139,3 +143,7 @@ frametack --help
 [从一张截图生成报告，查看完整命令与示例](references/workflow.md) · [查看技能入口](SKILL.md)
 
 `publish` 只在本机写文件。报告和画布都包含原图，分享前请检查截图、账号信息和批注。
+
+采集告警和重复对单独列在采集质量栏。核对重复画面后再判断场景是否覆盖。行为检查保留原报状态、证据编号及附件摘要。附件缺失或无效时，通过标为待核，失败继续显示。请只填脱敏的简短说明，报告不嵌入附件日志和路径。
+
+运行集成测试前，将 `FRAMETACK_CLI` 设为[已测试版本](https://github.com/Kiasma1/frametack/tree/120a78af8b6d814ea30a84dc9a5ee35d824e9554)的 `bin/frametack.mjs` 绝对路径，再执行 `python -B -m unittest discover -s tests`。未设置时仅运行独立测试。
