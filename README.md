@@ -1,165 +1,135 @@
 # App UI Review
 
-**让 Codex 逐屏评审应用界面，把问题标在截图上，修复后回到同一处复查。**
+**让 Agent 沿着用户的操作路径逐屏检查界面，标出问题，修复后用同一组场景复验。**
 
-适用于 Windows 桌面应用、Android、iOS 和 Web。可以从一张截图开始，也可以按用户任务检查菜单、弹窗、空状态、错误恢复和不同窗口尺寸。默认只评审，修改产品源码需要单独授权。
+这份 [Agent Skill](https://agentskills.io/specification) 适用于 Windows、Android、iOS 和 Web。从一张脱敏截图就能开始。项目可以运行时，还能检查弹窗、键盘、滚动、保存和返回。默认只评审，修改源码需要单独授权。
 
-[安装](#安装) · [第一次评审](#第一次评审) · [生成离线报告](#生成离线报告) · [复查修复](#复查修复)
+[技能分工](#技能分工) · [评审流程](#评审流程) · [接入你的 Agent](#接入你的-agent) · [第一次评审](#第一次评审) · [报告与画布](#报告与画布)
 
-## 一条评审意见是什么样的
+## 技能分工
 
-假设你在检查一个宽 390 像素的书架搜索页。
+`app-ui-review` 负责把一次用户任务拆成可检查的场景，汇总证据，记录哪些地方还没测。**只看截图时，可以单独使用它。**
 
-> **SEARCH-01 · 搜索结果 · 键盘展开**
->
-> 搜索“春”后，第五条结果《春山漫游》的书名可见，章节摘要被底部的键盘占位区遮住。用户很难靠摘要区分同名书目。建议为列表底部预留键盘高度。
->
-> **复查方法**　在同一视口重新搜索，滚动到末尾，确认摘要能完整露出。再用真机键盘验证能否点开最后一条。
-
-这里能从截图确认的是文字遮挡。能否滚动、点击后打开哪本书，需要操作记录或测试断言。报告分别统计已采集画面、已审画面、批注和未覆盖场景。
-
-## 安装
-
-把整个仓库放进 [Codex 的用户级技能目录](https://developers.openai.com/codex/skills/)。已安装 Git 时，在 PowerShell 或终端运行下列命令。若已有同名技能，先核对版本，保留本地改动。
-
-```sh
-git clone https://github.com/Kiasma1/app-ui-review.git "$HOME/.agents/skills/app-ui-review"
+```mermaid
+flowchart LR
+    R["app-ui-review<br/>统筹评审与复验"]
+    R -.-> Q["background-qa<br/>后台操作与取证"]
+    Q -.-> K["kiri-desktop<br/>隔离桌面或浏览器"]
+    R -.-> D["design-intelligence<br/>辅助视觉评审"]
+    R -.-> H["html-canvas<br/>画布操作指南"]
+    H -.-> C["HTML Canvas CLI<br/>增强版采集与导出"]
+    R --> P["review.py<br/>生成报告与画布"]
+    P --> C
 ```
 
-也可以[下载 ZIP](https://github.com/Kiasma1/app-ui-review/archive/refs/heads/main.zip)，解压后把含有 [SKILL.md](SKILL.md) 的那一层目录改名为 `app-ui-review`，放到 `~/.agents/skills/` 下。在 Codex 会话中输入 `$app-ui-review`。若列表尚未更新，重启 Codex。
+虚线表示按需协作，实线表示生成报告时的脚本调用。
 
-> [!IMPORTANT]
-> 只做静态审图时，给支持看图的 Codex 提供已脱敏截图即可。生成交互画布和离线报告还需要**增强版 HTML Canvas CLI**，本仓库未附带该工具。请先按下文检查可用命令。
+- **要操作应用**，可用 [background-qa](https://github.com/Kiasma1/codex-background-qa) 或项目已有测试取得截图和操作记录。需要独立的 Linux 桌面或 Chromium 时，`background-qa` 还可选用 [kiri-desktop](https://github.com/Kiasma1/kiri-desktop)。Windows 原生窗口仍需在 Windows 上验证。
+- **要判断设计**，可用 `design-intelligence` 辅助检查信息层级、阅读顺序、对比度和遮挡。由能看图的 Agent 或人工对照原图做判断。
+- **要在图上讨论**，`html-canvas` 这个 Skill 说明如何操作画布。实际执行采集和导出的是增强版命令行工具。两者分开安装，详见[报告与画布](#报告与画布)。
+
+## 评审流程
+
+```mermaid
+flowchart TD
+    A["已有截图<br/>核对设备和状态"] --> C["按任务逐屏检查<br/>列出问题和未测项"]
+    B["可运行项目<br/>记录操作和画面"] --> C
+    C --> D["交付评审表或画布<br/>由你决定是否修复"]
+    D -->|只评审| E["保留原图和建议"]
+    D -->|授权修复| F["修复后同条件复测<br/>对照新旧证据"]
+    F -->|问题仍在| D
+    F -->|通过| G["附上证据并标记<br/>已复核"]
+    F -->|证据不足| H["保留待复核状态"]
+```
+
+**以搜索页的键盘遮挡为例**，随着证据增加，同一个问题的结论会怎样变化？
+
+| 拿到的证据 | 可以写进报告的结论 |
+| --- | --- |
+| 一张截图 | 第五条结果的摘要被遮住，能否滚动查看仍待验证。 |
+| 滚动到末尾的操作记录 | 列表已到底，摘要仍有一行不可见。建议为列表预留键盘高度。 |
+| 修复后在同一设备上重测 | 摘要已完整显示，点击末项也打开了对应详情。将新证据关联到原编号 `SEARCH-01`。 |
+
+## 接入你的 Agent
+
+不同的 Agent Harness 共用同一个入口 [SKILL.md](SKILL.md)。支持技能发现的工具可以直接加载它，自建 Agent 也可以按文件路径读取说明。
+
+### 支持自动发现 Skill
+
+[下载 ZIP](https://github.com/Kiasma1/app-ui-review/archive/refs/heads/main.zip)，解压后把包含 `SKILL.md` 的目录改名为 `app-ui-review`，连同 `scripts/` 和 `references/` 一起放到项目中。以下路径从项目根目录起算。
+
+| 运行环境 | 项目中的安装位置 |
+| --- | --- |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/app-ui-review/` |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) · [OpenCode](https://opencode.ai/docs/skills/) · [GitHub Copilot](https://docs.github.com/en/copilot/concepts/customizations/agent-skills) · [Codex](https://developers.openai.com/codex/skills/) | `.agents/skills/app-ui-review/` |
+| 其他支持 Agent Skills 的工具 | 将 `app-ui-review/` 放入该工具配置的技能目录 |
+
+在技能列表中选择 `app-ui-review`，或在任务里写明技能名。不同工具的调用语法各异，下面的提示词可以直接用自然语言发送。
+
+### 没有技能菜单或使用自建 Agent
+
+在 Agent 可以读取的工作目录中执行一次。
+
+```sh
+git clone https://github.com/Kiasma1/app-ui-review.git
+```
+
+让 Agent 先读 `app-ui-review/SKILL.md`，从该文件所在目录查找引用的文档和脚本。
+
+### 只能在对话中提供材料
+
+把技能说明和脱敏截图一起交给支持看图的 Agent，要求返回评审表。没有视觉能力时，可以先列检查清单，再交给能查看原图的人或模型判断。
 
 ## 第一次评审
 
-**只有截图时**，附上你获准分享的原图，直接发送下面这段话。
+把下面这段话和两张截图一起发给 Agent。换成自己的页面名称和操作即可。
 
 ```text
-$app-ui-review 请审查这两张搜索页截图，分别是键盘收起和展开的状态。
-先说哪些设计值得保留，再按影响排序列出问题。每条写明截图、位置、影响和最小改法。
-把需要实际点击或滚动才能确认的事项单列。缺少画布工具时直接在对话中给出评审表。
+请按 app-ui-review 评审这两张搜索页截图，一张收起键盘，一张展开键盘。
+用户的目标是找到并打开最后一条结果。请对照两张图，先说值得保留的设计，
+再按影响排序列出问题。每条写明位置、可见现象、影响和最小改法。
+把还需要滚动或点击才能确认的事项单列。只评审，不改代码。
 ```
 
-**有可运行的项目时**，说明测试入口和范围。例如在项目中发送下面这段话。
+<details>
+<summary>有可运行的项目时，检查完整操作路径</summary>
 
 ```text
-$app-ui-review 请在隔离测试环境检查书架搜索。覆盖首次打开、空结果、长标题、
-键盘展开、打开末项再返回。先列场景，再按清单采集。使用测试数据，不改源码。
-请交付带批注的画布和覆盖清单。无法执行的步骤注明原因。
+请按 app-ui-review 在隔离测试环境检查书架搜索，使用测试账号和模拟数据。
+先列出首次打开、空结果、长标题、键盘展开、打开末项和返回列表这六个状态。
+逐项记录截图与操作结果。不能验证的项目说明原因。只评审，不改代码。
+能导出画布时把问题标在原图上，否则直接交付评审表。
 ```
 
-| 输入 | 可以检查 | 需要补充的证据 |
-| --- | --- | --- |
-| PNG、JPEG、WebP 原图 | 层级、对比、留白、截断和遮挡 | 点击、焦点、滚动和保存结果 |
-| 自包含 HTML | 在多个视口中输入、点击、等待并记录画面 | 在线路由、登录和数据持久化须在授权测试实例验证 |
-| Windows 应用 | 通过项目已有测试或隔离桌面采集实际窗口 | 区分发行程序、离屏渲染和未测的跨屏环境 |
-| Android 或 iOS 应用 | 导入项目截图，或从已启动的隔离模拟器补一帧 | 真机手势和系统键盘需另测。iOS 模拟器截图还需核实前台应用 |
+平台操作见 [Windows 与 Web](references/platforms.md) 和 [Android 与 iOS](references/mobile.md)。
 
-按任务选用 [background-qa](https://github.com/Kiasma1/codex-background-qa) 做后台测试、`design-intelligence` 辅助视觉检查、`html-canvas` 管理批注。配套技能需单独安装。详见 [Windows 与网页](references/platforms.md) 和 [移动端采集](references/mobile.md)。
+</details>
 
-## 生成离线报告
-
-下面用一张自备截图演示手动流程。日常评审时可以让 Codex 完成这些步骤。
+<details>
+<summary>修复后，带着同一问题编号复查</summary>
 
 ```text
-截图 + plan.json  →  collect  →  对照原图和 evidence.json 审图
-                                            ↓
-报告 + 批注画布   ←  publish  ←  把评审结果写入 review.json
+请按 app-ui-review 复查 SEARCH-01。用上次的设备、字体、缩放和搜索词重现问题。
+保留旧图，附上新版截图。滚动到末尾后查看摘要，再点开末项核对书名。
+分别报告画面变化与操作结果。缺少真机证据时保留未测项。
 ```
 
-### 1. 检查环境
+</details>
 
-本例使用 Windows 上的 PowerShell、Node.js 22+、Python 3 和 Pillow。采集离线 HTML 还需要 Python Playwright 和可用的 Chromium、Chrome 或 Edge。以下命令可检查运行环境，示例在 HTML Canvas 增强版 `0.2.0-local.1` 上验证过。
+## 报告与画布
 
-```powershell
-node --version
-python -I -B -c "from PIL import Image; print(Image.__version__)"
-$canvas = "$env:APPDATA\npm\node_modules\@tt-a1i\html-canvas\bin\html-canvas.mjs"
-node $canvas --help
-```
+**用能看图的 Agent 输出评审表，无需安装命令行工具。** 要运行 [review.py](scripts/review.py) 的 `collect` 和 `publish`，需要本地命令执行权限、Python 3、Pillow、Node.js 22+ 和**增强版 HTML Canvas CLI**。采集离线网页还需 Playwright 和浏览器。
 
-如果缺少 Pillow，可在当前 Python 环境中运行 `python -m pip install Pillow`。Windows 脚本固定查找上面这个文件，其他系统从 `PATH` 查找 `html-canvas`。检查帮助中是否有 `capture`、`audit --scan`、`audit --findings`、`feedback` 和 `export`，跟踪修复还需要 `track`。命令不全时可先用上面的静态审图流程。
+> [!IMPORTANT]
+> 本仓库未附带增强版 CLI。示例使用 `0.2.0-local.1`。请检查 `html-canvas --help` 是否列出 `capture`、`audit`、`feedback` 和 `export`，跟踪复验另需 `track`。[上游 HTML Canvas](https://github.com/tt-a1i/html-canvas) 的原型评审功能不能覆盖这些命令。
 
-### 2. 采集一张截图
-
-在技能目录之外准备一个测试目录，放入 `search.png` 和以下 `plan.json`。按实际情况替换设备、版本和状态。示例把未经验证的真机操作单独列出。
-
-```json
-{
-  "title": "书架搜索评审",
-  "targets": {
-    "web": {
-      "platform": "Web", "mode": "screenshot",
-      "device": "390 × 844 窄屏示意", "version": "demo"
-    }
-  },
-  "cases": [
-    {
-      "id": "search", "group": "01 搜索", "title": "搜索结果",
-      "state": "键盘占位区展开", "target": "web", "source": "search.png"
-    },
-    {
-      "id": "tap", "title": "真机打开最后一条",
-      "gap": "只有网页截图，尚无真机操作记录"
-    }
-  ]
-}
-```
-
-在测试目录运行下列命令。`collect` 会新建 `run-01`，重试时换一个新目录名。
-
-```powershell
-$tool = "$HOME/.agents/skills/app-ui-review/scripts/review.py"
-python -I -B -X utf8 $tool collect plan.json run-01
-```
-
-### 3. 看过原图后写入批注
-
-打开原图，对照 `run-01/evidence.json` 核对画面编号。把实际审过的编号填入 `reviewed`。下面的 `review.json` 对应开头的示例，请根据自己的截图改写。没有发现问题时填 `"issues": []`。
-
-```json
-{
-  "summary": "搜索框和结果层级清楚。优先检查末项摘要遮挡。",
-  "reviewed": ["search"],
-  "issues": [
-    {
-      "id": "SEARCH-01", "frame": "search", "severity": "minor",
-      "x": 0.23, "y": 0.64,
-      "text": "第五条结果的摘要被键盘占位区遮住。为列表留出底部空间，再滚动到末尾复查。"
-    }
-  ],
-  "checks": [
-    {"title": "真机点选末项", "status": "untested", "detail": "等待真机操作记录"}
-  ]
-}
-```
-
-`x`、`y` 是从原图左上角起算的宽高比例，范围为 0 到 1。自动扫描用于发现疑似空白画面等采集问题，设计判断来自实际审图。
-
-```powershell
-python -I -B -X utf8 $tool publish run-01 review.json
-Invoke-Item .\run-01\report.html
-```
-
-`publish` 只在本机生成文件。示例报告应显示 **1 张画面、1 张已审、1 条批注、1 项未覆盖**。点击“打开批注画布”就能继续评论。
-
-| 文件 | 用途 |
+| 想做的事 | 打开哪个文件 |
 | --- | --- |
-| `report.html` | 查看评审快照，按分组、批注或未审状态筛选，放大原图 |
-| `canvas.html` | 离线批注，通过“保存副本”交回反馈 |
-| `evidence.json` | 核对画面来源、尺寸、摘要、重复项和缺口 |
-| `board/` 与 `feedback.json` | 保留工作画布和导出时的反馈快照 |
+| 按问题筛选、查看原图、对比新旧版 | `report.html` |
+| 在具体位置留言，保存批注副本 | `canvas.html` |
+| 核对哪些画面已采集、重复或缺失 | `evidence.json` |
+| 保留工作画布，回读导出时的反馈 | `board/` 和 `feedback.json` |
 
-报告和画布都含有原图。分享前核对截图、测试数据与批注，保留两个 HTML 文件的相对位置，方便从报告打开画布。
+[从一张截图生成报告，查看完整命令与示例](references/workflow.md) · [查看技能入口](SKILL.md)
 
-## 复查修复
-
-保留旧版原图和批注，沿用问题编号。在相同设备、主题、字体、缩放和操作状态下采集新版。通过 `parent` 关联旧画面后，可以在报告中切换新旧版本。用户采纳建议后，仍需用新证据核实修复。
-
-```text
-$app-ui-review 请复查 SEARCH-01。对照上次截图，在相同条件下滚动到最后一条，
-检查摘要是否完整，再核对点开后的书名。没有真机证据时保留未测状态。
-```
-
-多视口采集、版本配对、反馈回读和复验命令见 [完整工作流](references/workflow.md)。文档中的示例路径使用 `~/.codex/skills`，按本文安装时请换成 `~/.agents/skills`。
+`publish` 只在本机写文件。报告和画布都包含原图，分享前请检查截图、账号信息和批注。

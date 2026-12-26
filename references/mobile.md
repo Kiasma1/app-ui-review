@@ -29,16 +29,18 @@
 
 仅在明确授权并确认是本轮隔离环境后使用 `scripts/mobile.py`。它依赖 Python 和 Pillow，不启动 App 或模拟器、不输入、不切换前台、不上传。系统授权窗、通知或账号等有暴露风险时，先由项目测试排除干扰。工具不负责屏幕脱敏。若隔离或身份不明，转用已有证据。使用绝对脚本路径和已有本地证据目录，每次指定新文件名。
 
+下面的命令从包含 `SKILL.md` 的技能根目录运行。请先准备好技能目录之外的 `../review-input/` 证据目录，替换设备标识、应用标识和输出文件名。
+
 Android 需要可信 SDK 的 `adb`、已运行的本机 ADB 服务和明确的模拟器序列号。仅对本机回环地址 127.0.0.1 的 5037 端口操作。确认模拟器、包已安装，并在截图前后检查唯一的当前焦点所属包。系统弹窗或其他应用占用焦点时不保存。焦点可证明窗口归属，仍需核对实际页面。
 
 ```powershell
-python -I -B -X utf8 "$HOME\.codex\skills\app-ui-review\scripts\mobile.py" android --device emulator-5554 --app org.example.reader --isolated --out .\android-search.png
+python -I -B -X utf8 (Resolve-Path -LiteralPath ./scripts/mobile.py).Path android --device emulator-5554 --app org.example.reader --isolated --out ../review-input/android-search.png
 ```
 
 iOS 需要本机 macOS、已就绪的 Xcode 和明确的 Simulator UDID。该命令只能确认目标安装在已启动的 iOS 模拟器。仅当已获准暂存整个隔离屏幕、并且项目已把目标界面带到前台时，才显式允许前台待核。核对项目运行记录与原图，无法确认时保留为采集疑点，排除出已验证画面。
 
 ```sh
-python3 -I -B -X utf8 "$HOME/.codex/skills/app-ui-review/scripts/mobile.py" ios --device 01234567-89AB-CDEF-0123-456789ABCDEF --app org.example.reader --isolated --allow-unverified-foreground --out ./ios-empty.png
+python3 -I -B -X utf8 "$PWD/scripts/mobile.py" ios --device 01234567-89AB-CDEF-0123-456789ABCDEF --app org.example.reader --isolated --allow-unverified-foreground --out ../review-input/ios-empty.png
 ```
 
 成功时退出 0，标准输出的 JSON 是独立采集记录。保留设备、包名、前台状态（`matched` 或 `unverified`）、物理尺寸和 SHA-256。仅将 `source`、`platform` 及画布支持的业务字段写入 `items`。失败时检查标准错误与退出码，不把采集失败登记为产品缺陷。

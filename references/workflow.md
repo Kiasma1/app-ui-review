@@ -1,8 +1,93 @@
 # 从覆盖清单到可批注画布
 
-按当前任务调整清单。先列场景和测试边界，再附上截图或离线页面，避免只统计已成功的画面。CLI 需要 Python 3、Pillow 和支持 capture / audit / track 的本地 HTML Canvas。网页渲染还需 Python Playwright 和受支持浏览器。Windows 默认使用当前用户 npm 目录的增强版。其他系统用可信 PATH 中的 html-canvas。联机站点先按 [平台流程](platforms.md) 在受控浏览器留图。
+## 用一张截图试跑
 
-## 1　准备 plan.json
+以下示例使用独立克隆的仓库。把获准使用的截图命名为 `search.png`，放入旁边的 `review-input/` 目录，在同一目录准备以下两个 UTF-8 文件。从包含 [SKILL.md](../SKILL.md) 的技能根目录运行命令。若技能已装进宿主的技能库，请把 `../review-input` 换成技能库之外的本地测试目录。
+
+```text
+工作目录/
+├── app-ui-review/        # 技能根目录
+│   ├── SKILL.md
+│   └── scripts/
+└── review-input/         # 本次评审
+    ├── search.png
+    ├── plan.json
+    └── review.json
+```
+
+**先检查依赖。** 运行脚本需要 Node.js 22+、Python 3、Pillow 和增强版 HTML Canvas CLI。网页采集还需要 Python Playwright 及 Chromium、Chrome 或 Edge。Windows 上 `review.py` 固定调用下面的路径，其他系统用可信 `PATH` 中的 `html-canvas`。
+
+```powershell
+node --version
+python -I -B -c "from PIL import Image; print(Image.__version__)"
+$canvas = "$env:APPDATA\npm\node_modules\@tt-a1i\html-canvas\bin\html-canvas.mjs"
+node $canvas --help
+```
+
+确认有 `capture`、`audit --scan`、`audit --findings`、`feedback --json` 和 `export`。跟踪复验另需 `track`。若缺少命令，先保留清单，用原图做静态评审。
+
+**第一步**　将下方示例保存为 `plan.json`，把环境和场景换成真实信息。示例把真机操作单独列为未测项。
+
+```json
+{
+  "title": "书架搜索评审",
+  "targets": {
+    "web": {
+      "platform": "Web", "mode": "screenshot",
+      "device": "390 × 844 窄屏示意", "version": "demo"
+    }
+  },
+  "cases": [
+    {
+      "id": "search", "group": "01 搜索", "title": "搜索结果",
+      "state": "键盘占位区展开", "target": "web", "source": "search.png"
+    },
+    {
+      "id": "tap", "title": "真机打开最后一条",
+      "gap": "只有网页截图，尚无真机操作记录"
+    }
+  ]
+}
+```
+
+在技能根目录运行。输出目录 `run-01` 必须尚未创建。以下命令在 PowerShell 和常见 Unix shell 中使用相同的相对路径，macOS 和 Linux 上按环境将 `python` 换成 `python3`。
+
+```sh
+python -I -B -X utf8 scripts/review.py collect ../review-input/plan.json ../review-input/run-01
+```
+
+**第二步**　打开原图，核对 `run-01/evidence.json` 中的画面编号。把真实结论写入 `review.json`。下面的位置与文字仅用于演示，按原图调整。没有发现问题时使用空数组 `"issues": []`。
+
+```json
+{
+  "summary": "搜索框和结果层级清楚。优先检查末项摘要遮挡。",
+  "reviewed": ["search"],
+  "issues": [
+    {
+      "id": "SEARCH-01", "frame": "search", "severity": "minor",
+      "x": 0.23, "y": 0.64,
+      "text": "第五条结果的摘要被键盘占位区遮住。为列表留出底部空间，再滚动到末尾复查。"
+    }
+  ],
+  "checks": [
+    {"title": "真机点选末项", "status": "untested", "detail": "等待真机操作记录"}
+  ]
+}
+```
+
+**第三步**　在同一个技能根目录生成报告。
+
+```sh
+python -I -B -X utf8 scripts/review.py publish ../review-input/run-01 ../review-input/review.json
+```
+
+打开 `../review-input/run-01/report.html`。按原样使用示例数据时，应看到 1 张画面、1 张已审、1 条批注、1 项未覆盖。点击“打开批注画布”核对位置。保留整个 `run-01`，下次复查时使用新的输出目录。
+
+## 多场景评审
+
+先列场景和测试边界，再附上截图或离线页面。联机站点先按[平台流程](platforms.md)在受控浏览器中留图。以下示例从技能根目录开始，用另一份独立的 `../review-batch/` 存放计划、截图和操作记录。
+
+### 1　准备 plan.json
 
 每个原生场景一张本地原图，移动与 Windows 可同卷。每个来源填写构建版本和环境。配对时 device 写明设备、方向、主题、字体和输入条件，state 是同一任务在同一状态的稳定标识。parent 指向前面已声明的旧版场景 id。模板中的未测项应换成真实缺口。
 
@@ -31,11 +116,12 @@
 - 测试环境使用全新输出目录。失败留存记录并修正后另起一卷。不要从未经审阅的页面或清单执行命令。
 
 ```powershell
-$tool = "$HOME\.codex\skills\app-ui-review\scripts\review.py"
+$tool = (Resolve-Path -LiteralPath ./scripts/review.py).Path
+Set-Location -LiteralPath ../review-batch
 python -I -B -X utf8 $tool collect plan.json run-01
 ```
 
-## 2　看图与复核
+### 2　看图与复核
 
 阅读 run-01/evidence.json，按 frame 打开 board 下的静态图或原图。对照重复列表与空白警报。核对同图是否为合理返回态。先看无标注实图，再查局部像素和回读证据。看过哪些就逐项填入 reviewed，跳过的保留未审。issues 的 frame 用 evidence 中的 id。x、y 为相对原图左上角的比例。major 表示核心任务受影响，minor 表示有可行绕行的局部问题，info 表示提示。checks 中 pass / fail 需提供相对 review.json 的本地证据文件，记录关键断言和实际结果。不要把脚本退出码单独当作行为证据。
 
@@ -48,7 +134,7 @@ python -I -B -X utf8 $tool collect plan.json run-01
 }
 ```
 
-## 3　交付和后续反馈
+### 3　交付和后续反馈
 
 ```powershell
 python -I -B -X utf8 $tool publish run-01 review.json
