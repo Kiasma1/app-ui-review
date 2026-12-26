@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "RUN-002",
+  "project": "DemoNotes",
+  "build": "8f7f34dc8daa2d0999d46b7c7a2ffdebcbabc93afd203b17c5b20e9c095910ad",
+  "suiteHash": "cd558e9941454e13c6dadb7a8c9793f791f604fd3aca1617097452d12d1c8de9",
+  "start": "2026-12-26T14:25:16.106Z",
+  "end": "2026-12-26T14:25:16.106Z",
+  "audit": {
+    "project": "DemoNotes",
+    "features": 1,
+    "entries": 1,
+    "cases": 1,
+    "bugs": 0,
+    "testsChecked": true,
+    "problems": {
+      "added": [],
+      "missing": [],
+      "noCase": [],
+      "withoutEntry": [],
+      "newTests": [],
+      "missingTests": []
+    },
+    "ok": true
+  },
+  "plan": {
+    "mode": "full",
+    "effective": "full",
+    "changed": [],
+    "unknown": [],
+    "impact": [],
+    "ids": [
+      "SAVE-001"
+    ]
+  },
+  "summary": {
+    "total": 1,
+    "counts": {
+      "pass": 1,
+      "fail": 0,
+      "blocked": 0,
+      "untested": 0,
+      "flaky": 0,
+      "pending": 0
+    },
+    "executed": 1,
+    "executionPct": 100,
+    "passPctOfAll": 100,
+    "passPctOfExecuted": 100,
+    "groups": [
+      {
+        "id": "EDITOR",
+        "total": 1,
+        "pass": 1,
+        "executed": 1
+      }
+    ]
+  },
+  "automated": 1,
+  "bugs": [],
+  "rows": [
+    {
+      "id": "SAVE-001",
+      "status": "pass",
+      "attempts": [
+        {
+          "status": "pass",
+          "reason": "合成场景，重开后读到新版正文",
+          "evidence": "proof/reopen.json"
+        }
+      ],
+      "oracle": "44b18799385e2ec4c8096aadf1ba1bfa62d1d55abbc99c75342e2eb457a45d14",
+      "selected": true
+    }
+  ],
+  "findings": [],
+  "automatedOK": true,
+  "complete": true,
+  "artifacts": {
+    "ok": true,
+    "subject": "synthetic-fixture",
+    "after": []
+  },
+  "drift": []
+}

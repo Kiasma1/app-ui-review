@@ -26,11 +26,15 @@ flowchart LR
 
 Dotted lines show optional tools. Solid lines trace the calls required to generate a report.
 
-- **Exercise the app.** Use [background-qa](https://github.com/Kiasma1/codex-background-qa) or your project's tests to capture screens and record what happened. For an isolated Linux desktop or Chromium session, `background-qa` can use [kiri-desktop](https://github.com/Kiasma1/kiri-desktop). Test native Windows behavior on Windows.
+- **Exercise the app.** Use [background-qa](https://github.com/Kiasma1/agent-background-qa) or your project's tests to capture screens and record what happened. For an isolated Linux desktop or Chromium session, `background-qa` can use [kiri-desktop](https://github.com/Kiasma1/kiri-desktop). Test native Windows behavior on Windows.
 - **Review the design.** The `design-intelligence` skill can help a reviewer check visual hierarchy, reading order, contrast, and overlaps. A person or an agent with vision should inspect the original images.
 - **Discuss a specific spot.** [FrameTack](https://github.com/Kiasma1/frametack) imports screenshots, captures offline HTML pages, and exports a board where you can pin comments. Its optional [agent skill](https://github.com/Kiasma1/frametack/tree/main/skills/frametack) explains how to review and track fixes. See [Reports and annotations](#reports-and-annotations) for setup.
 
 ## Review workflow
+
+- **Screenshots only.** Review the supplied images and list untested interactions. Stop there without scanning the project or running the app.
+- **Authorized app run.** Inventory the requested states and collect evidence in isolation. A text table works without FrameTack.
+- **Existing report.** Check the version, issue IDs and current feedback first. Recheck only the relevant claims and leave gaps open without fresh evidence.
 
 ```mermaid
 flowchart TD
@@ -144,3 +148,11 @@ Check for `capture`, `audit`, `feedback`, `export`, and `track` in the help outp
 [Generate a report from one screenshot (Chinese guide)](references/workflow.md) · [Skill instructions](SKILL.md)
 
 `publish` writes files locally. Both the report and the board include the original images. Check screenshots, account details, and comments before sharing.
+
+The report keeps capture alerts and duplicate pairs separate from visual findings. Check a repeated image before counting a state as covered. The behavior section retains each original verdict, evidence ID and attachment digest. Missing or invalid proof puts a claimed pass on hold and leaves a reported failure visible. Supply only redacted descriptions. The report does not embed proof logs or their paths.
+
+For the integration tests, set `FRAMETACK_CLI` to the absolute path of `bin/frametack.mjs` in [the tested checkout](https://github.com/Kiasma1/frametack/tree/120a78af8b6d814ea30a84dc9a5ee35d824e9554), then run `python -B -m unittest discover -s tests`. Without this setting only independent tests run.
+
+### Optional follow-up
+
+[Retest a finding](references/recheck.md) in a new snapshot. Keep the original board and offline copies. You can also [import a trusted background-qa project run](references/workflow.md#qa-import) with `publish --qa-dir … --project … --build …` and an explicit `qa` block in the review. The report separates imported attempts from manual checks and visual findings. A passing behavior check never closes a visual issue.

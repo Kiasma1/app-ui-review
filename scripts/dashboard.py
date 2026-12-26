@@ -41,7 +41,7 @@ h1{font-size:clamp(23px,2.1vw,32px);line-height:1.3;letter-spacing:-.02em}
 h2{font-size:19px;line-height:1.4}
 h1,h2,p,.name,.meta,small,.finding,h3,summary,#bigtitle{overflow-wrap:anywhere;min-width:0}
 #summary{color:#4e5971;max-width:88ch;margin-top:7px;white-space:pre-wrap}
-.stats{font-variant-numeric:tabular-nums;display:flex;gap:24px;flex-wrap:wrap}
+.stats{font-variant-numeric:tabular-nums;display:flex;gap:12px 20px;flex-wrap:wrap}
 .stats span{font-size:13px;color:var(--dim)}
 .stats b{display:block;font-size:24px;color:#212b41;line-height:1.3}
 .lead{align-items:flex-start;gap:23px}
@@ -66,7 +66,7 @@ nav button:hover{background:#f8f7ff}
 .num{font-size:12px;color:#6b7590}
 .badge{font-size:12px;font-weight:600;border-radius:6px;padding:3px 7px;display:inline-block;background:#eef1f7;color:#525c70;flex:none}
 .major,.fail{color:#aa264a;background:#ffebf0}
-.minor,.blocked{color:#8b470b;background:#fff0db}
+.flaky,.pending,.wrong,.minor,.blocked{color:#8b470b;background:#fff0db}
 .info{color:#3a49a3;background:#e9edff}
 .pass,.verified{color:#14694e;background:#dcf5ed}
 .framehead{padding:14px 18px}
@@ -91,6 +91,13 @@ nav button:hover{background:#f8f7ff}
 details{margin-top:16px;padding:0 18px}
 summary{cursor:pointer;padding:12px 0;font-weight:600}
 .check p{font-size:14px;color:var(--dim)}
+.check,.finding{overflow-wrap:anywhere}
+.audit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}
+.audit details{margin-top:12px}
+.audit summary{font-weight:600}
+.audit .check:first-of-type{border-top:1px solid var(--line)}
+.audit .check:last-child{padding-bottom:18px}
+#quality[open] summary{color:#8b470b}
 dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;margin:0;padding:0;background:#202539;color:white}
 dialog[open]{display:flex;flex-direction:column}
 dialog .bar{padding:10px 16px}
@@ -119,9 +126,15 @@ header{padding:13px 0}
 <main>
 <header><div class="row logo"><span class="mark"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="16" height="16" rx="4"/><path d="M7 2v16M7 8h11"/></svg></span>界面评审 <small class="brandnote">本地报告</small></div><a href="canvas.html">打开批注画布 <span aria-hidden="true">↗</span></a></header>
 <div class="bar lead"><div><h1 id="title"></h1><p id="summary"></p></div><div class="stats" id="stats"></div></div>
+<details id="recheck" class="card" hidden></details>
+<div class="audit">
+<details id="quality" class="card"></details>
+<details id="checks" class="card"></details>
+<details id="gaps" class="card"></details>
+</div>
 <div class="work">
 <aside class="card">
-<div class="tools"><div class="tabs" id="filters"><button data-key="focus">有批注</button><button data-key="all">全部</button><button data-key="todo">未审</button></div>
+<div class="tools"><div class="tabs" id="filters"><button data-key="focus">有发现</button><button data-key="all">全部</button><button data-key="todo">未审</button></div>
 <select id="group" aria-label="业务分组"><option value="">全部分组</option></select><input type="search" id="query" placeholder="搜索画面或问题" aria-label="搜索画面或问题"></div>
 <nav id="list" aria-label="评审画面"></nav>
 </aside>
@@ -132,7 +145,7 @@ header{padding:13px 0}
 <div class="bar" id="caption"><span id="source" class="muted"></span><div class="row"><button id="pins" aria-pressed="true">隐藏标记</button><button id="swap">查看旧版</button></div></div>
 <div id="notes" aria-live="polite"></div>
 </section></div>
-<details id="gaps" class="card"></details><details id="checks" class="card"></details>
+
 </main>
 <dialog id="viewer" aria-labelledby="bigtitle">
 <div class="bar"><strong id="bigtitle"></strong><div class="row"><button id="compare">切换版本</button><button id="actual">原始像素</button><button id="close">关闭</button></div></div>
@@ -142,12 +155,13 @@ header{padding:13px 0}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const {title,summary,frames=[],issues=[],gaps=[],checks=[]}=JSON.parse($('data').textContent);
+const {title,summary,recheck,frames=[],issues=[],alerts=[],duplicates=[],gaps=[],checks=[]}=JSON.parse($('data').textContent);
 $('data').remove();
 function add(parent,tag,text='',cls=''){
  const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e;
 }
-const names={major:'主要问题',minor:'次要问题',info:'观察',open:'待处理',accepted:'已采纳',ready:'待复核',verified:'已复核',deferred:'暂缓',pass:'通过',fail:'未通过',blocked:'受阻',untested:'未测'};
+const names={adopt:'采纳方案',reject:'弃用方案',keep:'保留方案',major:'主要问题',minor:'次要问题',info:'观察',open:'待处理',accepted:'已采纳',ready:'待复核',verified:'已复核',deferred:'暂缓',pass:'通过',fail:'未通过',blocked:'受阻',untested:'未测',
+ pending:'待核',flaky:'不稳定',expected:'预期相同',wrong:'误采',stale:'证据已变化',ai:'评审批注',human:'人工批注',manual:'手工记录'};
 const labels=key=>names[key]||key;
 function frameTitle(f){
  const title=f.title||f.id;
@@ -159,18 +173,71 @@ const flagged=frames.filter(f=>notes.get(f.id).length);
 let filter=flagged.length?'focus':'all',result=[],index=0,frame,other,pins=true;
 document.title=$('title').textContent=title||'界面评审';
 $('summary').textContent=summary||'';
-for(const [label,n] of [['画面',frames.length],['已审',frames.filter(f=>f.reviewed).length],['批注',issues.length],['未覆盖',gaps.length]]){
+for(const [label,n] of [['画面',frames.length],['已审',frames.filter(f=>f.reviewed).length],['视觉发现',issues.length],
+ ['采集告警',alerts.length],['重复对',duplicates.length],['行为检查',checks.length],['未覆盖',gaps.length]]){
  const box=add($('stats'),'span');add(box,'b',n);box.append(label);
 }
 for(const f of new Set(frames.map(f=>f.group).filter(Boolean)))add($('group'),'option',f).value=f;
-for(const [id,label,items] of [['gaps','未覆盖范围',gaps],['checks','验证记录',checks]]){
- const area=$(id);area.hidden=!items.length;
- add(area,'summary',label+' · '+items.length);
- for(const item of items){
-  const box=add(area,'div','','check'),head=add(box,'div','','row');
-  if(item.status)add(head,'span',labels(item.status),'badge '+item.status);
-  add(head,'strong',item.title);add(box,'p',item.detail||item.reason||'');
+function entry(area,title,status){
+ const box=add(area,'div','','check'),head=add(box,'div','','row');
+ if(status)add(head,'span',labels(status),'badge '+status);
+ add(head,'strong',title);
+ return box;
+}
+if(recheck){
+ const log=$('recheck');
+ log.hidden=false;log.open=true;
+ add(log,'summary','反馈复验 · '+recheck.rows.length+' 项');
+ add(log,'p','原修订 '+recheck.sourceRevision.slice(0,12)+' → 新修订 '+recheck.revision.slice(0,12));
+ for(const row of recheck.rows){
+  const box=entry(log,row.frame+' · '+row.id,row.reason?'pending':row.stage);
+  add(box,'small',['工作画布 '+labels(row.online||'未登记'),row.offline?'离线副本 '+labels(row.offline):'',
+                   row.stage?'当前 '+labels(row.stage):''].filter(Boolean).join(' · '));
+  if(row.after)add(box,'p','复验画框 · '+row.after);
+  if(row.comment)add(box,'p',row.comment);
+  if(row.reason)add(box,'p',row.reason,'blocked');
  }
+}
+const quality=$('quality');
+add(quality,'summary','采集质量 · '+alerts.length+' 条告警，'+duplicates.length+' 对重复');
+quality.open=alerts.length>0||duplicates.some(d=>d.status!=='expected');
+if(!alerts.length&&!duplicates.length)add(quality,'p','未触发自动告警，仍需核对实际目标。','check');
+for(const a of alerts){
+ const box=entry(quality,a.frame+' · '+a.id);
+ add(box,'p',a.text);
+ const links=issues.filter(i=>i.frame===a.frame&&i.alertId===a.id);
+ if(links.length)add(box,'small','已关联视觉发现 '+links.map(i=>i.id).join('、'));
+}
+for(const d of duplicates){
+ const box=entry(quality,d.pair.join(' → '),d.status);
+ add(box,'p',d.reason||'核对后一个场景是否拍到预期状态。');
+}
+add($('checks'),'summary','行为检查 · '+checks.length+' 项');
+$('checks').open=checks.some(c=>c.status!=='pass');
+if(!checks.length)add($('checks'),'p','没有操作记录。截图不能证明交互通过。','check');
+for(const c of checks){
+ const box=entry($('checks'),[c.caseId,c.title].filter(Boolean).join(' · '),c.status);
+ const origin=c.source==='background-qa/regression-v1'?(c.manual?'QA 人工实测':'QA 自动回归'):labels(c.source);
+ add(box,'small',[origin,c.reportedStatus?'原报'+labels(c.reportedStatus):'',c.frameId].filter(Boolean).join(' · '));
+ if(c.runId)add(box,'p',[c.project,c.runId,c.build].join(' · '));
+ if(c.proofGap)add(box,'p','证据待核 · '+c.proofGap,'blocked');
+ if(c.expected)add(box,'p','预期 · '+c.expected);
+ if(c.actual)add(box,'p','观察 · '+c.actual);
+ if(c.detail)add(box,'p',c.detail);
+ for(const a of c.attempts||[]){
+  add(box,'p',['第 '+(a.attemptIndex+1)+' 次',labels(a.status),a.reason].filter(Boolean).join(' · '));
+  if(a.actual&&a.actual!==a.reason)add(box,'p','观察 · '+a.actual);
+  if(a.evidenceId)add(box,'small','证据 '+a.evidenceId+' · SHA-256 '+a.sha256);
+ }
+ if(c.evidenceId)add(box,'p','证据 · '+c.evidenceId);
+ if(c.sha256)add(box,'small','SHA-256 · '+c.sha256);
+}
+add($('gaps'),'summary','覆盖缺口 · '+gaps.length+' 项');
+$('gaps').open=gaps.length>0;
+if(!gaps.length)add($('gaps'),'p','暂无登记的缺口。已审帧数只表示看过原图。','check');
+for(const item of gaps){
+ const box=entry($('gaps'),[item.id,item.title].filter(Boolean).join(' · '));
+ add(box,'p',item.reason);
 }
 function apply(){
  const group=$('group').value,q=$('query').value.trim().toLowerCase();
@@ -217,20 +284,21 @@ function show(){
  const f=frame,tags=notes.get(f.id);
  $('name').textContent=frameTitle(f);
  $('meta').replaceChildren();
- for(const text of [f.platform,f.version,f.device,f.web?'':f.width+' × '+f.height,f.scale?f.scale+'×':''].filter(Boolean))add($('meta'),'span',text);
- $('source').textContent=[f.group,f.mode,f.reviewed?'已审阅':'未审阅'].filter(Boolean).join(' · ');
+ for(const text of [f.platform,f.version,f.build?.slice(0,12),f.device,f.web?'':f.width+' × '+f.height,f.scale?f.scale+'×':''].filter(Boolean))add($('meta'),'span',text);
+ $('source').textContent=[f.group,f.caseId,f.mode,f.reviewed?'已审阅':'未审阅'].filter(Boolean).join(' · ');
  $('preview').src=f.image;$('preview').alt=frameTitle(f);
  for(const id of ['swap','compare']){
   $(id).hidden=!other;$(id).textContent=f.parent===other?.id?'查看旧版':'查看新版';
  }
  $('pins').hidden=!tags.length;$('pins').textContent=pins?'隐藏标记':'显示标记';$('pins').setAttribute('aria-pressed',pins);
  $('notes').replaceChildren();
+ if(!tags.length)add($('notes'),'p',f.reviewed?'本帧没有视觉发现。请另核对采集质量和行为检查。':'本帧尚未审阅。','finding muted');
  $('shot').querySelectorAll('.pin').forEach(p=>p.remove());
  tags.forEach((t,i)=>{
   const level=t.stage==='verified'?'verified':t.severity;
   const box=add($('notes'),'article','','finding'),head=add(box,'div','','row');
   add(head,'span',(i+1)+' · '+labels(t.severity),'badge '+level);
-  add(head,'strong',t.id);add(head,'small',labels(t.stage||'open'));
+  add(head,'strong',t.id);add(head,'small',[labels(t.source),labels(t.stage||'open'),t.alertId].filter(Boolean).join(' · '));
   add(box,'p',t.text);
   if(pins){
    const mark=add($('shot'),'button',i+1,'pin '+level);

@@ -1,0 +1,1 @@
+{"schema":1,"project":"DemoNotes","features":[{"id":"EDITOR","title":"编辑器","entries":["file:save"],"sources":["src/editor.ts"],"related":[]}],"cases":[{"id":"SAVE-001","feature":"EDITOR","title":"保存并重开","priority":"P0","driver":"local","steps":["将正文改成新版正文","保存","关闭文档后重开"],"expect":"新版正文"}],"bugs":[]}

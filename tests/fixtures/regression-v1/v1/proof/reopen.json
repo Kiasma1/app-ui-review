@@ -1,0 +1,12 @@
+{
+  "project": "DemoNotes",
+  "build": "7acc5e8111d8c9370f4b07a0c7886c5d81fa110d8829fc2a45e973c3ec076c7d",
+  "runId": "RUN-001",
+  "suiteHash": "cd558e9941454e13c6dadb7a8c9793f791f604fd3aca1617097452d12d1c8de9",
+  "caseId": "SAVE-001",
+  "attemptIndex": 0,
+  "oracle": "44b18799385e2ec4c8096aadf1ba1bfa62d1d55abbc99c75342e2eb457a45d14",
+  "actual": "旧版正文",
+  "expected": "新版正文",
+  "synthetic": true
+}

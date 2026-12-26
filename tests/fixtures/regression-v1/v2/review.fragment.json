@@ -1,0 +1,12 @@
+{
+  "qa": {
+    "source": "background-qa/regression-v1",
+    "runId": "RUN-002",
+    "bindings": [
+      {
+        "caseId": "SAVE-001",
+        "frameId": "save-after"
+      }
+    ]
+  }
+}

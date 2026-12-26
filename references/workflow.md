@@ -136,6 +136,29 @@ python -I -B -X utf8 $tool collect plan.json run-01
 }
 ```
 
+#### 采集质量和行为检查
+
+一个场景（`caseId`）可生成多个视口或步骤帧。审图用各自的帧 `id`。采集告警保留在原画布，报告按画框和批注编号分开显示。确认是产品问题后，在同一画框新增独立编号的视觉发现并用 `alertId` 指向原告警，例如 `"alertId":"auto-blank"`。不要重复提交自动批注。
+
+以下为 `review.json` 的可选片段。仅在台账含该重复对时填写 `duplicates`，保留原顺序。未填写时默认为 `pending`（待核），核实后选 `expected`（预期相同）或 `wrong`（后帧误采），填写原因。误采自动列入覆盖缺口。单帧误采则在计划另记缺口，保留原件重新取证。
+
+```json
+{
+  "duplicates": [{"pair":["list","back"],"status":"expected","reason":"返回列表，筛选条件保持不变"}],
+  "checks": [{
+    "caseId":"SAVE-01","title":"保存后重开","status":"fail","detail":"同一测试账户中的临时文稿",
+    "expected":"重开后保留新标题","actual":"重开后恢复旧标题",
+    "evidenceId":"LOG-01","evidence":"proof/reopen.log"
+  }]
+}
+```
+
+`pass` 和 `fail` 请记录用例编号、预期和实际观察，在 `evidence` 填写获准的本次评审目录（`review.json` 所在目录）内的相对路径。只接受普通文件，不跟随链接。附件最多 16 MiB，可用非空 UTF-8 文本（txt、log、md、csv）、JSON、JSONL 或静态 PNG、JPEG、WebP。建议在记录时用 `sha256` 绑定原始字节。未填写证据编号时使用摘要前 16 位。
+
+发布器检查文件格式与摘要，不能判断业务断言是否成立。附件缺失、摘要不符或断言记录不全时，保留原报与说明，将通过改为待核，失败保留。未执行用 `untested`，受阻用 `blocked`。报告只记录附件编号和摘要。不要在标题、观察或说明中粘贴绝对路径、个人数据或原始日志。画布的 `counts` 含扫描批注，产品发现数以报告的 `findings` 为准。
+
+<a id="recheck"></a>
+
 ### 3　交付和后续反馈
 
 ```powershell
@@ -149,4 +172,54 @@ frametack feedback run-01/board --json
 
 publish 仅写入本机，保留 report.html、canvas.html、feedback.json 以及原画布。前两份同目录便于互跳。报告是审图时的快照。服务器保持运行时使用回环 URL。离线批注通过“保存副本”交回，再对该文件调用 feedback。两条反馈渠道彼此独立。原图变化、修订冲突和过期证据必须先重新核对。行为测试与视觉审阅各报覆盖范围。
 
-修复获准后沿用问题编号，以相同前提再采集。对照本次及上次 evidence 的 platform、device、state、mode、尺寸和比例，缺一就先补同条件证据。按 [FrameTack 的复核指南](https://github.com/Kiasma1/frametack/blob/main/skills/frametack/SKILL.md) 执行 `frametack capture next.json --append run-01/board`，用 `parent` 指向旧画框路径。按真实决定用 track 和 --revision 从 accepted 转 ready，复验通过后 verified 引用新 evidence，未通过退回 open。审查仍需用户决定时保持 open。复验记录另存新快照。
+复验时先读[按版本回读与复验](recheck.md)。用 `review.py recheck` 时由脚本在新目录完成追加与回读，不要预先改动旧画布。
+
+手工使用 FrameTack 时，修复获准后沿用问题编号，以相同前提再采集。对照本次及上次 evidence 的 platform、device、state、mode、尺寸和比例，缺一就先补同条件证据。按 [FrameTack 的复核指南](https://github.com/Kiasma1/frametack/blob/main/skills/frametack/SKILL.md) 执行 `frametack capture next.json --append run-01/board`，用 `parent` 指向旧画框路径。按真实决定用 track 和 --revision 从 accepted 转 ready，复验通过后 verified 引用新 evidence，未通过退回 open。审查仍需用户决定时保持 open。复验记录另存新快照。
+
+<a id="qa-import"></a>
+
+### 可选 · 同时展示项目回归结果
+
+仅在已有可信、脱敏的 [background-qa 正式项目回归](https://github.com/Kiasma1/agent-background-qa) 时使用。导入只读本轮目录，不启动应用、执行项目代码或回写知识库。截图评审和其他项目测试仍走前文的独立流程。
+
+1. 由执行回归的适配器导出 `run.json`、`suite.snapshot.json`、`proof-index.json` 和索引引用的本轮观察文件。保持原始字节和相对目录。勿用探索回执、Windows 驱动日志或截图代替。
+2. 在 `review.json` 增加以下字段，替换实际轮次和关联。没有对应画面的用例可省略绑定，仍显示在行为栏。每个用例至多绑定一个已采集的帧。填 `state` 时需与台账一致，帧的 `build`（省略时用 `version`）必须与预期构建相同。
+3. 发布时从受信任的交付记录独立指定项目和构建。以下命令替代原有的 `publish`，沿用前文的全新输出目录。请先将变量替换为本轮真实值。
+
+```json
+{
+  "qa": {
+    "source": "background-qa/regression-v1",
+    "runId": "RUN-002",
+    "bindings": [{"caseId":"SAVE-001","frameId":"save-after","state":"after-save"}]
+  }
+}
+```
+
+```powershell
+python -I -B -X utf8 $tool publish run-01 review.json --qa-dir $qaDir --project $project --build $build
+```
+
+项目、版本、轮次、清单摘要或构建核验不符时，整包不关联，报告列明缺口。单次附件无效只影响对应记录。行为栏保留原报、每次尝试、证据摘要和不稳定结果。同一用例的手工记录和导入记录分开列出，冲突时需要复测。功能通过不能自动勾选画面已审、关闭视觉问题或认定可发布。
+
+分享前检查用例标题、预期、原因和观察是否脱敏。示例中的[两轮合成数据](../tests/fixtures/regression-v1/)只有帧元数据，供回归测试使用，不代表真实画面。
+
+#### 请求补测（可选）
+
+画面不足以判断交互时，可在 `review.json` 里留给主助手一份 `requests` 清单。每项填写稳定用例编号、台账帧编号、本轮构建指纹、待核问题和可观察的预期。以下为示例片段，发布前换成当前场景。
+
+```json
+{
+  "requests": [
+    {
+      "caseId": "SAVE-001",
+      "frameId": "save-after",
+      "build": "替换为本轮构建指纹",
+      "question": "提示保存成功后关闭文稿，再打开时正文是否保留？",
+      "expected": "重开文稿后正文与保存前的测试文本一致"
+    }
+  ]
+}
+```
+
+主助手先核对同一构建、用例和条件下已有的操作证据。证据足够就复用。仍有缺口时合并相同请求，核对授权和隔离条件后只派发一次。执行者交回结论与附件，避免子技能相互调用。仍无法验证时保留待核原因。此清单只用于交接，脚本不读取它来启动测试，也不会将请求计为通过。

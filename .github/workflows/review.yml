@@ -1,0 +1,27 @@
+name: Review tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Kiasma1/frametack
+          ref: 120a78af8b6d814ea30a84dc9a5ee35d824e9554
+          path: .test-frametack
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - run: python -B -m unittest discover -s tests -v
+        env:
+          FRAMETACK_CLI: ${{ github.workspace }}/.test-frametack/bin/frametack.mjs
