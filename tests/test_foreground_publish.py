@@ -55,7 +55,7 @@ class ForegroundPublishTests(ReportCLI):
                          (SOURCE, 'SAVE-001', 'pass', 's0'))
         self.assertEqual(model['foregroundNotes'], dict(user=1, ai=0, retest=0, confirmed=0))
 
-    def test_same_case_across_three_sources_preserves_conflict(self):
+    def test_three_sources_keep_opposing_results_pending_context_without_bindings(self):
         build = json.loads((REGRESSION / 'run.json').read_text(encoding='utf-8'))['build']
         qa = json.loads((REGRESSION / 'review.fragment.json').read_text(encoding='utf-8'))['qa']
         qa['bindings'] = []
@@ -66,8 +66,19 @@ class ForegroundPublishTests(ReportCLI):
                                      qa=qa, checks=[manual])
         self.assertCountEqual([(c['source'], c['status']) for c in model['checks']],
                               [('manual', 'pass'), ('background-qa/regression-v1', 'pass'), (SOURCE, 'fail')])
-        self.assertTrue(any(g['id'] == 'SAVE-001' for g in model['gaps']))
+        self.assertEqual([(g['id'], g['title']) for g in model['gaps']], [('SAVE-001', '行为条件待核')])
         self.assertTrue(model['frames'][0]['reviewed'])
+
+    def test_mixed_sources_compare_valid_pairs_even_with_an_untested_row(self):
+        foreground = self.seal(status='fail')
+        foreground['bindings'] = [dict(caseId='SAVE-001', frameId='s0', state='page0')]
+        (self.base / 'manual.txt').write_text('saved', encoding='utf-8')
+        manual = dict(caseId='SAVE-001', title='Save', status='pass', detail='Manual',
+                      expected='saved', actual='saved', evidence='manual.txt',
+                      project='DemoNotes', build='v1', frameId='s0')
+        model = self.publish_sources(foreground, checks=[manual, dict(manual, status='untested')])
+        self.assertCountEqual([g['title'] for g in model['gaps']], ['行为证据不足', '行为结果不一致'])
+        self.assertEqual([c['status'] for c in model['checks']], ['pass', 'untested', 'fail'])
 
     def test_missing_foreground_directory_keeps_visual_review(self):
         model = self.publish(foreground=self.seal())

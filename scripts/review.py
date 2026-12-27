@@ -208,10 +208,13 @@ def check_record(root, check):
     require(reported in ("pass", "fail", "blocked", "untested", "pending"), "无效测试状态")
     record = dict(title=label(check["title"]), status=reported, reportedStatus=reported,
                   detail=label(check["detail"]), source="manual")
-    for k in ("caseId", "evidenceId", "expected", "actual"):
+    for k in ("caseId", "evidenceId", "expected", "actual", "project", "build", "frameId"):
         if k in check:
             record[k] = filename(check[k]) if k.endswith("Id") else label(check[k])
     if reported in ("pass", "fail"):
+        if check.get("source", "manual") != "manual":
+            record.update(status="pending", proofGap="非手工实测来源，签认和反馈不能代替操作，QA 记录请按来源导入")
+            return record
         try:
             sha = inspect_file(root, check.get("evidence"), check.get("sha256"))
             record["sha256"] = sha
@@ -223,6 +226,38 @@ def check_record(root, check):
             if reported == "pass":
                 record["status"] = "pending"
     return record
+
+
+def comparison_gaps(checks, frames):
+    """Compare all proven observations, including manual-only pairs, without changing verdicts."""
+    by_frame = {f["id"]: f for f in frames}
+    by_case = {}
+    for row in checks:
+        if row.get("caseId"):
+            by_case.setdefault(row["caseId"], []).append(row)
+
+    for cid, rows in by_case.items():
+        if len(rows) < 2:
+            continue
+        outcomes = set()
+        contexts = {}
+        for row in rows:
+            if row.get("proofGap") or row["status"] not in ("pass", "fail"):
+                continue
+            outcomes.add(row["status"])
+            frame = by_frame.get(row.get("frameId"))
+            if (not frame or not frame.get("state") or not row.get("project") or not row.get("build")
+                    or row["build"] != frame.get("build", frame.get("version"))):
+                continue
+            key = (row["project"], row["build"], frame["id"])
+            contexts.setdefault(key, set()).add(row["status"])
+        if any(r.get("proofGap") or r["status"] in ("pending", "untested", "blocked") for r in rows):
+            yield dict(id=cid, title="行为证据不足", reason="保留原报，待核、缺证、未测或受阻记录不参与结果比较")
+        if len(outcomes) == 2:
+            if any(len(statuses) == 2 for statuses in contexts.values()):
+                yield dict(id=cid, title="行为结果不一致", reason="同一项目、构建和画面出现通过与失败，需按原条件补测")
+            else:
+                yield dict(id=cid, title="行为条件待核", reason="项目、构建或关联画面不同或缺失，请先核对测试条件")
 
 
 def duplicate_reviews(review, evidence):
@@ -312,15 +347,9 @@ def publish(args):
     has_foreground = "foreground" in review or foreground_dir is not None or include_text
     wrong = {d["pair"][1] for d in duplicates if d["status"] == "wrong"}
     eligible = [f for f in frames if f["id"] not in wrong]
-    conflicts = set()
 
     def append_run(run):
         gaps.extend(run["gaps"])
-        for case in run["checks"]:
-            cid = case["caseId"]
-            if cid not in conflicts and any(c.get("caseId") == cid and c["status"] != case["status"] for c in checks):
-                conflicts.add(cid)
-                gaps.append(dict(id=cid, title="行为结果不一致", reason="保留各来源记录，需按原条件补测"))
         checks.extend(run["checks"])
 
     if "qa" in review or qa_dir is not None or (not has_foreground and (project or build)):
@@ -332,6 +361,7 @@ def publish(args):
         foreground = import_foreground(foreground_dir, project, build, review.get("foreground"), eligible, include_text)
         append_run(foreground)
         foreground_notes = foreground.get("notes")
+    gaps.extend(comparison_gaps(checks, eligible))
     notes, links = pins(review, by_id, reviewed, evidence["alerts"])
     require(not (root / "report.html").exists() and not (root / "canvas.html").exists(),
             "保留旧评审。后续反馈用 frametack feedback、track、export")

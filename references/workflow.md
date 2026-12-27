@@ -147,6 +147,7 @@ python -I -B -X utf8 $tool collect plan.json run-01
   "duplicates": [{"pair":["list","back"],"status":"expected","reason":"返回列表，筛选条件保持不变"}],
   "checks": [{
     "caseId":"SAVE-01","title":"保存后重开","status":"fail","detail":"同一测试账户中的临时文稿",
+    "project":"DemoNotes","build":"v1","frameId":"back",
     "expected":"重开后保留新标题","actual":"重开后恢复旧标题",
     "evidenceId":"LOG-01","evidence":"proof/reopen.log"
   }]
@@ -156,6 +157,10 @@ python -I -B -X utf8 $tool collect plan.json run-01
 `pass` 和 `fail` 请记录用例编号、预期和实际观察，在 `evidence` 填写获准的本次评审目录（`review.json` 所在目录）内的相对路径。只接受普通文件，不跟随链接。附件最多 16 MiB，可用非空 UTF-8 文本（txt、log、md、csv）、JSON、JSONL 或静态 PNG、JPEG、WebP。建议在记录时用 `sha256` 绑定原始字节。未填写证据编号时使用摘要前 16 位。
 
 发布器检查文件格式与摘要，不能判断业务断言是否成立。附件缺失、摘要不符或断言记录不全时，保留原报与说明，将通过改为待核，失败保留。未执行用 `untested`，受阻用 `blocked`。报告只记录附件编号和摘要。不要在标题、观察或说明中粘贴绝对路径、个人数据或原始日志。画布的 `counts` 含扫描批注，产品发现数以报告的 `findings` 为准。
+
+手工 `checks` 的 `source` 可省略或填 `manual`。签认、反馈等其他来源不能作为手工实测，QA 记录请用对应的导入入口。
+
+同一 `caseId` 的手工、前台和后台检查都会保留。需要比对时，手工记录可填写脱敏的 `project`、`build` 和本卷 `frameId`，导入来源通过 `bindings` 关联画面。只在项目、构建相同且指向同一有效画面时，将有证据的通过和失败标为“行为结果不一致”。条件缺失、构建或画面不同则提示“行为条件待核”。缺证、待核、未测或受阻记录提示“行为证据不足”，不会掩盖其他已核记录间的矛盾。
 
 <a id="recheck"></a>
 

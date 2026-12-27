@@ -49,6 +49,14 @@ class CheckTests(LocalReview):
         old = dict(title='Save', status='pass', detail='Saved', evidence='proof.log')
         self.assertEqual(review.check_record(self.base, old)['status'], 'pending')
 
+    def test_manual_rows_cannot_relabel_feedback_or_a_signoff_as_an_observation(self):
+        (self.base / 'proof.log').write_text('saved', encoding='utf-8')
+        for source in ('confirmed', 'user', 'foreground-qa/review-v1'):
+            for status in ('pass', 'fail'):
+                row = review.check_record(self.base, check(source=source, status=status))
+                self.assertEqual((row['reportedStatus'], row['status']), (status, 'pending'))
+                self.assertTrue(row['proofGap'])
+
     def test_changed_attachment(self):
         data = b'reopened=1'
         proof = self.base / 'proof.log'
@@ -61,6 +69,28 @@ class CheckTests(LocalReview):
 
 
 class ReviewTests(ReportCLI):
+    def test_manual_conflicts_require_matching_conditions_and_valid_evidence(self):
+        self.collect(count=2)
+        (self.base / 'proof.log').write_text('saved', encoding='utf-8')
+        (self.base / 'lost.log').write_text('lost', encoding='utf-8')
+        passed = check(project='Notes', build='v1', frameId='s0')
+        failed = dict(passed, status='fail', actual='lost', evidence='lost.log', evidenceId='LOG2')
+        checks = []
+        for cid, second in [
+                ('conflict', failed), ('other-project', dict(failed, project='Other')),
+                ('other-build', dict(failed, build='v2')), ('other-state', dict(failed, frameId='s1')),
+                ('legacy', check(status='fail', actual='lost', evidence='lost.log')),
+                ('missing', dict(failed, evidence='absent.txt')), ('pending', dict(failed, status='pending')),
+                ('untested', dict(failed, status='untested')), ('blocked', dict(failed, status='blocked')),
+                ('consistent', passed)]:
+            checks.extend([dict(passed, caseId=cid), dict(second, caseId=cid)])
+        model = self.publish(checks=checks)
+        self.assertEqual(len(model['checks']), len(checks))
+        self.assertCountEqual([(g['id'], g['title']) for g in model['gaps']], [
+            ('conflict', '行为结果不一致'),
+            *((cid, '行为条件待核') for cid in ['other-project', 'other-build', 'other-state', 'legacy']),
+            *((cid, '行为证据不足') for cid in ['missing', 'pending', 'untested', 'blocked'])])
+
     def test_empty_log_and_valid_failure_are_both_visible(self):
         self.collect()
         (self.base / 'proof.log').write_bytes(b' ')
@@ -71,6 +101,7 @@ class ReviewTests(ReportCLI):
         a, b = model['checks']
         self.assertEqual((a['status'], a['reportedStatus']), ('pending', 'pass'))
         self.assertTrue(a['proofGap'])
+        self.assertEqual([g['title'] for g in model['gaps']], ['行为证据不足'])
         self.assertEqual((b['status'], b['expected'], b['actual']), ('fail', 'saved', 'lost'))
         self.assertEqual((b['evidenceId'], b['sha256']), ('LOG2', hashlib.sha256(data).hexdigest()))
         for value in [str(self.base), 'failure.txt', 'private full log']:

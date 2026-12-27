@@ -224,7 +224,7 @@ for(const c of checks){
  const origin=c.source==='foreground-qa/review-v1'?'前台 QA':
               c.source==='background-qa/regression-v1'?(c.manual?'QA 人工实测':'QA 自动回归'):labels(c.source);
  add(box,'small',[origin,c.reportedStatus?'原报'+labels(c.reportedStatus):'',c.frameId].filter(Boolean).join(' · '));
- if(c.runId)add(box,'p',[c.project,c.runId,c.build].join(' · '));
+ if(c.project||c.runId||c.build)add(box,'p',[c.project,c.runId,c.build].filter(Boolean).join(' · '));
  if(c.proofGap)add(box,'p','证据待核 · '+c.proofGap,'blocked');
  if(c.expected)add(box,'p','预期 · '+c.expected);
  if(c.actual)add(box,'p','观察 · '+c.actual);
