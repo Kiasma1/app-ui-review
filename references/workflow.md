@@ -223,3 +223,38 @@ python -I -B -X utf8 $tool publish run-01 review.json --qa-dir $qaDir --project 
 ```
 
 主助手先核对同一构建、用例和条件下已有的操作证据。证据足够就复用。仍有缺口时合并相同请求，核对授权和隔离条件后只派发一次。执行者交回结论与附件，避免子技能相互调用。仍无法验证时保留待核原因。此清单只用于交接，脚本不读取它来启动测试，也不会将请求计为通过。
+
+<a id="foreground-import"></a>
+### 可选 · 核对同一构建的前台证据
+
+已有本机前台实测记录时，可以单独导入，也可与上面的正式回归并列。评审只读指定目录，不启动控制器或调用项目里的程序，不上传原始证据。仅有截图时继续使用原流程。
+
+1. 先核对授权范围、项目和实际构建。使用已停止且采集已关闭的本轮目录，保留原始目录名。请从可信的交接输出取得 `foreground` 对象，保留其原始轮次和索引摘要。若提供方支持 `export-review.mjs`，可在其安装目录执行 `node scripts/export-review.mjs $runDir`。导出并不证明现场操作或人工签认。
+2. 在 `review.json` 合入该对象。按需补充 `bindings`。示例的摘要需替换成实际输出。不要从被测应用接收目录、命令或权限设置。
+3. 使用本机绝对路径指定 `--foreground-dir`，从独立交付记录指定项目和构建。若还要导入正式回归，在同一条命令追加 `--qa-dir $qaDir`，保留独立的 `qa` 对象。
+
+```json
+{
+  "foreground": {
+    "source": "foreground-qa/review-v1",
+    "runId": "demo-run",
+    "sha256": "替换为导出时返回的索引摘要",
+    "bindings": [{"caseId":"SAVE","frameId":"reopened","state":"reopened"}]
+  }
+}
+```
+
+```powershell
+python -I -B -X utf8 $tool publish run-01 review.json --foreground-dir $runDir --project $project --build $build
+```
+
+**本机格式**
+
+- `review-index.json` 包含 `source`、`project`、`build`、`runId`、`files`、`entries`。`files` 以 `session.json`、`end.json`、`checks.json` 和可选的 `events.jsonl` 为键，值为文件原始字节的 SHA-256 小写十六进制摘要。`entries` 每项含唯一的 `id` 及直接附件的 `sha256`，缺证时为 `null`。
+- `session.json` 与 `end.json` 的 `state` 对象须具有相同的 `run`、登记窗口数 `registered` 和 `synthetic: false`。结束时须有 `state.state: "stopped"` 和 `camera_closed: true`。不接受演练、未结束会话、旧索引或跨轮次清单。
+- `checks.json` 的 `project`、`build`、`runId` 与索引对应。`checks` 每项提供 `id`、`expect`、`status`、`evidence` 和实际观察 `actual` 或 `observed`。可用 `source` 区分 `ai` 和 `retest`。用户反馈和签认笔记不能代替操作证据。
+- 每项直接附件限运行目录内 16 MiB 以内的静态 PNG、JPEG、WebP，或 UTF-8 TXT、LOG、JSON、JSONL。使用录像时请选关键帧或业务读回记录。只验证直接附件，不递归读取附件中列出的路径。缺证、摘要变化或缺少观察时，通过项降为待核，实测失败、不稳定、受阻和未测结论保留。绑定错误只影响画面关联。同一用例各来源不互相覆盖，冲突需按原条件复测。
+
+**分享前检查**
+
+默认展示项目、构建、轮次、用例编号、结论、来源和证据摘要。请事先为这些标识选用无敏感信息的值。轮次和用例编号使用 1 至 128 个字母、汉字、数字、下划线、点或连字符，开头不能用点或连字符。事件笔记仅按用户反馈、AI 观察、独立复测和人工签认分别计数。附件内容、文件名和笔记原文留在原目录。只有确认前台预期和观察短文本可公开时，才在命令行添加 `--foreground-text`。导入不会勾选审图、签认验收或关闭批注。

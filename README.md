@@ -156,3 +156,5 @@ For the integration tests, set `FRAMETACK_CLI` to the absolute path of `bin/fram
 ### Optional follow-up
 
 [Retest a finding](references/recheck.md) in a new snapshot. Keep the original board and offline copies. You can also [import a trusted background-qa project run](references/workflow.md#qa-import) with `publish --qa-dir … --project … --build …` and an explicit `qa` block in the review. The report separates imported attempts from manual checks and visual findings. A passing behavior check never closes a visual issue.
+
+[Import a closed foreground session](references/workflow.md#foreground-import) with a pinned local index and `publish --foreground-dir … --project … --build …`. Keep the original session on the same machine. The report shows separate foreground and background results, flags conflicting outcomes and omits foreground observations and note text by default.
