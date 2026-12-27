@@ -198,18 +198,8 @@ def check_case(root, header, case, row, selected, entries, sealed):
     return result
 
 
-def import_run(qa_dir, project, build, qa, frames):
-    """Report global rejection as a coverage gap. Isolate local problems by case."""
-    result = dict(checks=[], gaps=[])
-
-    def gap(reason, cid='QA'):
-        result['gaps'].append(dict(id=summary(cid), title=SOURCE, reason=reason))
-
-    try:
-        header, cases, rows, selected, entries, sealed = package(qa_dir, project, build, qa)
-    except (OSError, RuntimeError, ValueError, TypeError) as error:
-        gap(str(error) if isinstance(error, ValueError) else '运行包不可读')
-        return result
+def frame_bindings(qa, cases, frames, build, gap):
+    """Bind only one matching frame per case, independently for each source."""
     by_id = {f['id']: f for f in frames}
     bindings = {}
     requested = qa.get('bindings', [])
@@ -228,6 +218,22 @@ def import_run(qa_dir, project, build, qa, frames):
             bindings[cid] = None
         else:
             bindings[cid] = frame['id']
+    return bindings
+
+
+def import_run(qa_dir, project, build, qa, frames):
+    """Report global rejection as a coverage gap. Isolate local problems by case."""
+    result = dict(checks=[], gaps=[])
+
+    def gap(reason, cid='QA'):
+        result['gaps'].append(dict(id=summary(cid), title=SOURCE, reason=reason))
+
+    try:
+        header, cases, rows, selected, entries, sealed = package(qa_dir, project, build, qa)
+    except (OSError, RuntimeError, ValueError, TypeError) as error:
+        gap(str(error) if isinstance(error, ValueError) else '运行包不可读')
+        return result
+    bindings = frame_bindings(qa, cases, frames, build, gap)
     for cid, case in cases.items():
         check = check_case(qa_dir, header, case, rows.get(cid, {}), cid in selected, entries, sealed)
         if check.get('proofGap'):

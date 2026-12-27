@@ -306,16 +306,32 @@ def publish(args):
         if d["status"] == "wrong":
             target = d["pair"][1]
             gaps.append(dict(id=target, title=by_id[target]["title"], reason="误采，需重采 · " + d["reason"]))
-    params = [getattr(args, name, None) for name in ("qa_dir", "project", "build")]
-    if "qa" in review or any(params):
+    qa_dir, project, build = [getattr(args, name, None) for name in ("qa_dir", "project", "build")]
+    foreground_dir = getattr(args, "foreground_dir", None)
+    include_text = getattr(args, "foreground_text", False)
+    has_foreground = "foreground" in review or foreground_dir is not None or include_text
+    wrong = {d["pair"][1] for d in duplicates if d["status"] == "wrong"}
+    eligible = [f for f in frames if f["id"] not in wrong]
+    conflicts = set()
+
+    def append_run(run):
+        gaps.extend(run["gaps"])
+        for case in run["checks"]:
+            cid = case["caseId"]
+            if cid not in conflicts and any(c.get("caseId") == cid and c["status"] != case["status"] for c in checks):
+                conflicts.add(cid)
+                gaps.append(dict(id=cid, title="行为结果不一致", reason="保留各来源记录，需按原条件补测"))
+        checks.extend(run["checks"])
+
+    if "qa" in review or qa_dir is not None or (not has_foreground and (project or build)):
         from import_qa import import_run
-        wrong = {d["pair"][1] for d in duplicates if d["status"] == "wrong"}
-        qa = import_run(*params, review.get("qa"), [f for f in frames if f["id"] not in wrong])
-        gaps.extend(qa["gaps"])
-        for case in qa["checks"]:
-            if any(c.get("caseId") == case["caseId"] and c["status"] != case["status"] for c in checks):
-                gaps.append(dict(id=case["caseId"], title="行为结果不一致", reason="保留两份记录，需按原条件补测"))
-        checks.extend(qa["checks"])
+        append_run(import_run(qa_dir, project, build, review.get("qa"), eligible))
+    foreground_notes = None
+    if has_foreground:
+        from import_foreground import import_run as import_foreground
+        foreground = import_foreground(foreground_dir, project, build, review.get("foreground"), eligible, include_text)
+        append_run(foreground)
+        foreground_notes = foreground.get("notes")
     notes, links = pins(review, by_id, reviewed, evidence["alerts"])
     require(not (root / "report.html").exists() and not (root / "canvas.html").exists(),
             "保留旧评审。后续反馈用 frametack feedback、track、export")
@@ -338,6 +354,8 @@ def publish(args):
     model = dict(title=evidence["title"], summary=summary, frames=frames, issues=issues,
                  boardName=board.name, revision=result["revision"], alerts=alerts,
                  gaps=gaps, checks=checks, duplicates=duplicates)
+    if foreground_notes is not None:
+        model["foregroundNotes"] = foreground_notes
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         page = Path(tmp) / "canvas.html"
         canvas("export", board, "--out", page)
@@ -370,6 +388,8 @@ def main():
     p.add_argument("folder", type=Path)
     p.add_argument("review", type=Path)
     p.add_argument("--qa-dir", type=Path, help="可信的正式项目回归目录，只读")
+    p.add_argument("--foreground-dir", type=Path, help="已结束的前台会话目录绝对路径，只读")
+    p.add_argument("--foreground-text", action="store_true", help="仅在已脱敏后附上前台预期和观察短文本")
     p.add_argument("--project", help="本次评审预期项目")
     p.add_argument("--build", help="本次评审预期构建指纹")
     p.set_defaults(run=publish)

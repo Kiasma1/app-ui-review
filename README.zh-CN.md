@@ -151,3 +151,5 @@ frametack --help
 ### 可选的后续流程
 
 [按原问题复验](references/recheck.md)时保留原画布和离线副本，新结果另存。需要[导入可信的 background-qa 正式项目回归](references/workflow.md#qa-import)时，在评审文件中明确指定 `qa`，并给 `publish` 提供 `--qa-dir … --project … --build …`。报告分别显示导入的逐次结果、手工记录和视觉发现。行为检查通过不会自动关闭视觉问题。
+
+可用 [前台证据导入](references/workflow.md#foreground-import) 核对已结束的本机会话。使用 `publish --foreground-dir … --project … --build …` 并提供导出时的索引摘要。报告保留前后台各自的结果和冲突，默认不带前台观察原文及笔记内容。

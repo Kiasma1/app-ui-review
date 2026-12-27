@@ -155,7 +155,7 @@ header{padding:13px 0}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const {title,summary,recheck,frames=[],issues=[],alerts=[],duplicates=[],gaps=[],checks=[]}=JSON.parse($('data').textContent);
+const {title,summary,recheck,foregroundNotes,frames=[],issues=[],alerts=[],duplicates=[],gaps=[],checks=[]}=JSON.parse($('data').textContent);
 $('data').remove();
 function add(parent,tag,text='',cls=''){
  const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e;
@@ -215,9 +215,14 @@ for(const d of duplicates){
 add($('checks'),'summary','行为检查 · '+checks.length+' 项');
 $('checks').open=checks.some(c=>c.status!=='pass');
 if(!checks.length)add($('checks'),'p','没有操作记录。截图不能证明交互通过。','check');
+if(foregroundNotes){
+ const n=foregroundNotes;
+ add($('checks'),'p','前台笔记 · 用户反馈 '+n.user+' · AI 观察 '+n.ai+' · 独立复测 '+n.retest+' · 人工签认 '+n.confirmed+'。仅统计笔记，不改变验收状态。','check');
+}
 for(const c of checks){
  const box=entry($('checks'),[c.caseId,c.title].filter(Boolean).join(' · '),c.status);
- const origin=c.source==='background-qa/regression-v1'?(c.manual?'QA 人工实测':'QA 自动回归'):labels(c.source);
+ const origin=c.source==='foreground-qa/review-v1'?'前台 QA':
+              c.source==='background-qa/regression-v1'?(c.manual?'QA 人工实测':'QA 自动回归'):labels(c.source);
  add(box,'small',[origin,c.reportedStatus?'原报'+labels(c.reportedStatus):'',c.frameId].filter(Boolean).join(' · '));
  if(c.runId)add(box,'p',[c.project,c.runId,c.build].join(' · '));
  if(c.proofGap)add(box,'p','证据待核 · '+c.proofGap,'blocked');
