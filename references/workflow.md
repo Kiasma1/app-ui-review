@@ -91,7 +91,7 @@ python -I -B -X utf8 scripts/review.py publish ../review-input/run-01 ../review-
 
 ### 1　准备 plan.json
 
-每个原生场景一张本地原图，移动与 Windows 可同卷。每个来源填写构建版本和环境。配对时 device 写明设备、方向、主题、字体和输入条件，state 是同一任务在同一状态的稳定标识。parent 指向前面已声明的旧版场景 id。模板中的未测项应换成真实缺口。
+每个原生场景一张本地原图，移动与 Windows 可同卷。每个来源填写构建版本和环境。配对时 device 写明设备和方向，state 是同一任务在同一状态的稳定标识。parent 指向前面已声明的旧版场景 id。模板中的未测项应换成真实缺口。
 
 ```json
 {
@@ -113,6 +113,7 @@ python -I -B -X utf8 scripts/review.py publish ../review-input/run-01 ../review-
 ```
 
 - 仅保留可用的 targets 和 cases。平台选 Windows、Android、iOS、Web。mode 选 hidden（Windows 隐藏桌面）、offscreen（原生离屏）、emulator、device（获准的真机项目产物）、web 或 screenshot。已有浏览器截图可用 Web + web。比例未知省略 scale，画布以原图像素呈现，报告保持未知，禁用配对。
+- 在 target 或 case 中分开填写 `theme`、`font`、`input` 及构建 SHA-256 `build`。单图直审无需补这些字段。首轮配对要求平台、设备、状态、采集模式、逻辑尺寸与已知缩放一致。主题、字体、输入缺失或不同，构建摘要缺失或未变化时，仍可切换查看，报告标为“仅供参考”，原因见新帧的 `comparisonGap`。空字符串表示具备对比条件，仍需独立审图和复验。
 - 可选顶层字段 boardName 指定画布名，默认 board。若指定，下方命令的 run-01/board 改用 collect 生成的实际子目录。目录、分组和场景编号只用文字、数字、空格及 . @ _ -。保留稳定的场景编号，标题可另写中文。
 - source 相对计划所在目录或为本地绝对路径，逐文件列入。图片可用 sha256 绑定证据。视口的状态按顺序累积，输出 id 为 site-390x844@2x-输入 等，以 evidence.json 为准。原生截图可用 parent，网页配对先导出对应截图。清单每卷至多 256 帧，内联总量不超过 64 MiB。超限按流程分卷，旧版与复审成对保留。
 - 测试环境使用全新输出目录。失败留存记录并修正后另起一卷。不要从未经审阅的页面或清单执行命令。
@@ -177,9 +178,11 @@ frametack feedback run-01/board --json
 
 publish 仅写入本机，保留 report.html、canvas.html、feedback.json 以及原画布。前两份同目录便于互跳。报告是审图时的快照。服务器保持运行时使用回环 URL。离线批注通过“保存副本”交回，再对该文件调用 feedback。两条反馈渠道彼此独立。原图变化、修订冲突和过期证据必须先重新核对。行为测试与视觉审阅各报覆盖范围。
 
+若 `publish` 交付中断，请保留原目录、画布、输入和回执，按原参数重试。脚本先暂存并回读三份文件，使用临时的 `.publish-pending.json` 核对修订、评审及全部交付内容，只补齐缺少的文件。三份文件已写完而临时回执仍在时，重试只核验并清除回执。无回执的旧文件或内容变化时都会停止。请核对原件，有变化时另建新卷，不删除旧文件强行重试。
+
 复验时先读[按版本回读与复验](recheck.md)。用 `review.py recheck` 时由脚本在新目录完成追加与回读，不要预先改动旧画布。
 
-手工使用 FrameTack 时，修复获准后沿用问题编号，以相同前提再采集。对照本次及上次 evidence 的 platform、device、state、mode、尺寸和比例，缺一就先补同条件证据。按 [FrameTack 的复核指南](https://github.com/Kiasma1/frametack/blob/main/skills/frametack/SKILL.md) 执行 `frametack capture next.json --append run-01/board`，用 `parent` 指向旧画框路径。按真实决定用 track 和 --revision 从 accepted 转 ready，复验通过后 verified 引用新 evidence，未通过退回 open。审查仍需用户决定时保持 open。复验记录另存新快照。
+手工使用 FrameTack 时，修复获准后沿用问题编号，以相同前提再采集。对照本次及上次 evidence 的 platform、device、theme、font、input、state、mode、尺寸和比例，缺一就先补同条件证据。核对新旧构建摘要确实不同。按 [FrameTack 的复核指南](https://github.com/Kiasma1/frametack/blob/main/skills/frametack/SKILL.md) 执行 `frametack capture next.json --append run-01/board`，用 `parent` 指向旧画框路径。按真实决定用 track 和 --revision 从 accepted 转 ready，复验通过后 verified 引用新 evidence，未通过退回 open。审查仍需用户决定时保持 open。复验记录另存新快照。
 
 <a id="qa-import"></a>
 

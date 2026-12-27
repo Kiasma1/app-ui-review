@@ -1,6 +1,9 @@
+from pathlib import Path
 import hashlib
 import json
 import unittest
+import subprocess
+import sys
 
 from review_support import LocalReview, ReportCLI
 import review
@@ -69,6 +72,75 @@ class CheckTests(LocalReview):
 
 
 class ReviewTests(ReportCLI):
+    def test_existing_feedback_stops_before_annotations_or_html(self):
+        evidence = self.collect()
+        target = self.run_dir / 'feedback.json'
+        target.write_bytes(b'previous')
+        self.publish(issues=[finding()], error='保留旧评审')
+        self.assertEqual(target.read_bytes(), b'previous')
+        self.assertFalse(list(self.run_dir.glob('*.html')))
+        live = json.loads(self.frame('feedback', self.run_dir / 'board', '--json'))
+        self.assertEqual(live['revision'], evidence['revision'])
+
+    def interrupt_publish(self, issues, when='before'):
+        self.collect()
+        args = ['publish', self.run_dir, self.write('review.json', dict(
+            summary='Synthetic', reviewed=['s0'], issues=issues))]
+        # Kill a separate CLI process around the last publish. No finally block runs.
+        script = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv.pop(1))
+when = sys.argv.pop(1)
+import review
+move = review.move_exclusive
+def interrupt(src, dst):
+    last = Path(dst).name == 'feedback.json'
+    if last and when == 'before':
+        os._exit(71)
+    move(src, dst)
+    if last and when == 'after':
+        os._exit(71)
+review.move_exclusive = interrupt
+review.main()
+"""
+        result = subprocess.run([sys.executable, '-I', '-B', '-c', script,
+                                 Path(review.__file__).parent, when, *args], cwd=self.base, timeout=60)
+        self.assertEqual(result.returncode, 71)
+        return args
+
+    def test_resume_only_an_identical_interrupted_export(self):
+        args = self.interrupt_publish([finding()])
+        page = self.run_dir / 'report.html'
+        original = page.read_bytes()
+        self.assertFalse((self.run_dir / 'feedback.json').exists())
+        page.write_bytes(b'changed')
+        self.command(*args, error='已变化')
+        self.assertEqual(page.read_bytes(), b'changed')
+        page.write_bytes(original)
+        self.publish(summary='different', issues=[finding()], error='已变化')
+        model = self.publish(issues=[finding()])
+        self.assertEqual(page.read_bytes(), original)
+        self.assertEqual(len(model['issues']), 1)
+        self.assertEqual(json.loads((self.run_dir / 'feedback.json').read_text(encoding='utf-8'))['revision'],
+                         model['revision'])
+        self.publish(issues=[finding()], error='保留旧评审')
+
+    def test_resume_after_last_write_only_clears_the_receipt(self):
+        args = self.interrupt_publish([finding()], when='after')
+        paths = [self.run_dir / name for name in ('canvas.html', 'report.html', 'feedback.json')]
+        before = [(p.stat().st_mtime_ns, p.read_bytes()) for p in paths]
+        self.command(*args)
+        self.assertEqual(before, [(p.stat().st_mtime_ns, p.read_bytes()) for p in paths])
+        self.assertFalse((self.run_dir / '.publish-pending.json').exists())
+        self.command(*args, error='保留旧评审')
+
+    def test_pending_export_without_annotations_rejects_new_pins_before_mutation(self):
+        self.interrupt_publish([])
+        self.publish(issues=[finding()], error='已变化')
+        model = self.publish()
+        self.assertEqual(model['issues'], [])
+
     def test_manual_conflicts_require_matching_conditions_and_valid_evidence(self):
         self.collect(count=2)
         (self.base / 'proof.log').write_text('saved', encoding='utf-8')

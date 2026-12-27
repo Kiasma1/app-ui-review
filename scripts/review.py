@@ -84,6 +84,18 @@ def canvas(*args):
     return run.stdout
 
 
+def comparison(before, after):
+    fields = ('platform', 'device', 'theme', 'font', 'input', 'state', 'mode', 'width', 'height', 'scale')
+    different = [k for k in fields if not before.get(k) or before[k] != after.get(k)]
+    if different:
+        return '条件缺失或不符 · ' + '、'.join(different)
+    if not all(re.fullmatch('[0-9a-f]{64}', f.get('build', '')) for f in (before, after)):
+        return '缺构建 SHA-256'
+    if before['build'] == after['build']:
+        return '构建未变化'
+    return ''
+
+
 def plan_inputs(plan, previous=None):
     config = read(plan)
     label(config["title"])
@@ -182,6 +194,7 @@ def collect(args):
             require(frame["parents"] == [parent["frame"]] and
                     (parent["width"], parent["height"]) == (row["width"], row["height"]),
                     f"尺寸不匹配 {row['id']}")
+            row["comparisonGap"] = comparison(parent, row)
         data = (board / row["frame"]).read_bytes()
         row["hash"] = digest(data)
         _, image_hash = extract(data)
@@ -317,6 +330,40 @@ def findings(result, ids, links):
     return issues, alerts
 
 
+OUTPUTS = ("canvas.html", "report.html", "feedback.json")
+
+
+def move_exclusive(src, dest):
+    # Windows rename refuses existing paths, including on volumes without hard links.
+    if os.name == "nt":
+        os.rename(src, dest)
+    else:
+        os.link(src, dest)
+        src.unlink()
+
+
+def deliver(root, staged, pending, marker):
+    """Publish complete files exclusively. A retry must reproduce the same bytes."""
+    outputs = {name: digest((staged / name).read_bytes()) for name in OUTPUTS}
+    marker = dict(marker, outputs=outputs)
+    if pending.exists():
+        require(read(pending) == marker, "待交付版本已变化，保留上次输出")
+    else:
+        save(staged / pending.name, marker)
+        move_exclusive(staged / pending.name, pending)
+    missing = []
+    for name in OUTPUTS:
+        dest = root / name
+        if os.path.lexists(dest):
+            require(not dest.is_symlink() and dest.is_file() and digest(dest.read_bytes()) == outputs[name],
+                    f"已交付文件已变化，保留原件 {name}")
+        else:
+            missing.append(name)
+    for name in missing:
+        move_exclusive(staged / name, root / name)
+    pending.unlink()
+
+
 def publish(args):
     root, review = args.folder, read(args.review)
     evidence = read(root / "evidence.json")
@@ -363,18 +410,27 @@ def publish(args):
         foreground_notes = foreground.get("notes")
     gaps.extend(comparison_gaps(checks, eligible))
     notes, links = pins(review, by_id, reviewed, evidence["alerts"])
-    require(not (root / "report.html").exists() and not (root / "canvas.html").exists(),
-            "保留旧评审。后续反馈用 frametack feedback、track、export")
+    pending = root / ".publish-pending.json"
+    resume = os.path.lexists(pending)
+    if resume:
+        require(pending.is_file() and not pending.is_symlink(), "待交付回执无效")
+    else:
+        require(not any(os.path.lexists(root / name) for name in OUTPUTS),
+                "保留旧评审。后续反馈用 frametack feedback、track、export")
     current = json.loads(canvas("feedback", board, "--json"))
     # If export was interrupted, only resume the identical annotated revision.
     receipt = root / "annotation-receipt.json"
     marker = dict(revision=current["revision"], review=digest(args.review.read_bytes()))
+    if resume:
+        prior = read(pending)
+        require(isinstance(prior, dict) and all(prior.get(k) == v for k, v in marker.items()),
+                "待交付的修订或评审已变化，保留原件")
     if current["revision"] != evidence["revision"]:
         require(receipt.is_file() and read(receipt) == marker, "画布已有外部更改，先核对新反馈")
     with tempfile.TemporaryDirectory() as tmp:
         job = Path(tmp) / "findings.json"
         save(job, notes)
-        if current["revision"] == evidence["revision"]:
+        if current["revision"] == evidence["revision"] and not resume:
             result = json.loads(canvas("audit", board, "--revision", current["revision"], "--findings", job))
             if result["revision"] != evidence["revision"]:
                 save(receipt, dict(marker, revision=result["revision"]))
@@ -390,12 +446,10 @@ def publish(args):
         page = Path(tmp) / "canvas.html"
         canvas("export", board, "--out", page)
         back = json.loads(canvas("feedback", page, "--json"))
-        require(all(result[k] == back[k] for k in ["issues", "frames"]), "离线回读不一致")
+        require(all(result[k] == back[k] for k in ["revision", "issues", "frames"]), "离线回读不一致")
         render(model, Path(tmp) / "report.html")
-        for name in ["canvas.html", "report.html"]:
-            with (root / name).open("xb") as dest:
-                dest.write((Path(tmp) / name).read_bytes())
-    save(root / "feedback.json", back)
+        save(Path(tmp) / "feedback.json", back)
+        deliver(root, Path(tmp), pending, dict(marker, revision=result["revision"]))
     return dict(captured=len(frames), reviewed=len(reviewed), gaps=len(model["gaps"]),
                 alerts=len(alerts), findings=len(issues), duplicates=len(duplicates),
                 counts=result["counts"], report=str(root / "report.html"), board=str(board))
