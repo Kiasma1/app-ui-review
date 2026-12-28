@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from attachments import inspect_file
 from dashboard import render
 
-MODES = {"hidden": "隐藏桌面", "offscreen": "离屏渲染", "emulator": "隔离模拟器",
+MODES = {"guest": "专属来宾桌面", "hidden": "隐藏桌面", "offscreen": "离屏渲染", "emulator": "隔离模拟器",
          "device": "真机测试产物", "screenshot": "仅截图", "web": "无头浏览器"}
 
 
@@ -99,8 +99,8 @@ def plan_inputs(plan, previous=None):
             continue
         target = config["targets"][case["target"]]
         platform, mode = target["platform"], target["mode"]
-        modes = {"Windows": {"hidden", "offscreen"}, "iOS": {"device", "emulator", "offscreen"},
-                 "Android": {"device", "emulator", "offscreen"}, "Web": {"web"}}
+        modes = {"Windows": {"guest", "hidden", "offscreen"}, "iOS": {"device", "emulator", "offscreen"},
+                 "Android": {"device", "emulator", "offscreen"}, "Web": {"guest", "web"}}
         require(platform in modes and mode in modes[platform] | {"screenshot"}, "平台和证据来源不匹配")
         device = label(target["device"])
         raw = label(case["source"])
@@ -206,8 +206,10 @@ def check_record(root, check):
     """A missing proof must never promote a pass or erase a reported failure."""
     reported = check["status"]
     require(reported in ("pass", "fail", "blocked", "untested", "pending"), "无效测试状态")
+    source = check.get("source", "manual")
+    require(source in ("manual", "ui-qa"), "行为记录来源仅支持 manual 或 ui-qa")
     record = dict(title=label(check["title"]), status=reported, reportedStatus=reported,
-                  detail=label(check["detail"]), source="manual")
+                  detail=label(check["detail"]), source=source)
     for k in ("caseId", "evidenceId", "expected", "actual"):
         if k in check:
             record[k] = filename(check[k]) if k.endswith("Id") else label(check[k])
@@ -312,15 +314,9 @@ def publish(args):
     has_foreground = "foreground" in review or foreground_dir is not None or include_text
     wrong = {d["pair"][1] for d in duplicates if d["status"] == "wrong"}
     eligible = [f for f in frames if f["id"] not in wrong]
-    conflicts = set()
 
     def append_run(run):
         gaps.extend(run["gaps"])
-        for case in run["checks"]:
-            cid = case["caseId"]
-            if cid not in conflicts and any(c.get("caseId") == cid and c["status"] != case["status"] for c in checks):
-                conflicts.add(cid)
-                gaps.append(dict(id=cid, title="行为结果不一致", reason="保留各来源记录，需按原条件补测"))
         checks.extend(run["checks"])
 
     if "qa" in review or qa_dir is not None or (not has_foreground and (project or build)):
@@ -332,6 +328,13 @@ def publish(args):
         foreground = import_foreground(foreground_dir, project, build, review.get("foreground"), eligible, include_text)
         append_run(foreground)
         foreground_notes = foreground.get("notes")
+    outcomes = {}
+    for case in checks:
+        if case.get("caseId"):
+            outcomes.setdefault(case["caseId"], set()).add(case["status"])
+    for cid, statuses in outcomes.items():
+        if len(statuses) > 1:
+            gaps.append(dict(id=cid, title="行为结果不一致", reason="保留各来源记录，需按原条件补测"))
     notes, links = pins(review, by_id, reviewed, evidence["alerts"])
     require(not (root / "report.html").exists() and not (root / "canvas.html").exists(),
             "保留旧评审。后续反馈用 frametack feedback、track、export")
@@ -387,8 +390,8 @@ def main():
     p = subs.add_parser("publish", help="整理已审画面和测试证据，离线生成评审报告与画布")
     p.add_argument("folder", type=Path)
     p.add_argument("review", type=Path)
-    p.add_argument("--qa-dir", type=Path, help="可信的正式项目回归目录，只读")
-    p.add_argument("--foreground-dir", type=Path, help="已结束的前台会话目录绝对路径，只读")
+    p.add_argument("--qa-dir", type=Path, help="仅导入历史 regression-v1 项目回归包，新的 ui-qa 记录请填 checks")
+    p.add_argument("--foreground-dir", type=Path, help="仅导入历史 review-v1 前台会话，填写已结束的本机目录绝对路径")
     p.add_argument("--foreground-text", action="store_true", help="仅在已脱敏后附上前台预期和观察短文本")
     p.add_argument("--project", help="本次评审预期项目")
     p.add_argument("--build", help="本次评审预期构建指纹")

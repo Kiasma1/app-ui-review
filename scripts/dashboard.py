@@ -161,7 +161,8 @@ function add(parent,tag,text='',cls=''){
  const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e;
 }
 const names={adopt:'采纳方案',reject:'弃用方案',keep:'保留方案',major:'主要问题',minor:'次要问题',info:'观察',open:'待处理',accepted:'已采纳',ready:'待复核',verified:'已复核',deferred:'暂缓',pass:'通过',fail:'未通过',blocked:'受阻',untested:'未测',
- pending:'待核',flaky:'不稳定',expected:'预期相同',wrong:'误采',stale:'证据已变化',ai:'评审批注',human:'人工批注',manual:'手工记录'};
+ pending:'待核',flaky:'不稳定',expected:'预期相同',wrong:'误采',stale:'证据已变化',ai:'评审批注',human:'人工批注',manual:'手工记录',
+ 'ui-qa':'UI QA · 复核记录'};
 const labels=key=>names[key]||key;
 function frameTitle(f){
  const title=f.title||f.id;
@@ -221,8 +222,8 @@ if(foregroundNotes){
 }
 for(const c of checks){
  const box=entry($('checks'),[c.caseId,c.title].filter(Boolean).join(' · '),c.status);
- const origin=c.source==='foreground-qa/review-v1'?'前台 QA':
-              c.source==='background-qa/regression-v1'?(c.manual?'QA 人工实测':'QA 自动回归'):labels(c.source);
+ const origin=c.source==='foreground-qa/review-v1'?'历史前台会话':
+              c.source==='background-qa/regression-v1'?(c.manual?'历史回归 · 人工实测':'历史回归 · 自动测试'):labels(c.source);
  add(box,'small',[origin,c.reportedStatus?'原报'+labels(c.reportedStatus):'',c.frameId].filter(Boolean).join(' · '));
  if(c.runId)add(box,'p',[c.project,c.runId,c.build].join(' · '));
  if(c.proofGap)add(box,'p','证据待核 · '+c.proofGap,'blocked');

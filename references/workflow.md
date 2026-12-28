@@ -97,7 +97,7 @@ python -I -B -X utf8 scripts/review.py publish ../review-input/run-01 ../review-
 {
   "title":"阅读器 · 界面评审",
   "targets":{
-    "desktop":{"platform":"Windows","version":"1.1 · 发行哈希","mode":"hidden","device":"Win11 · 浅色 · 默认字体","scale":1},
+    "desktop":{"platform":"Windows","version":"1.1 · 发行哈希","mode":"guest","device":"Win11 · 浅色 · 默认字体","scale":1},
     "phone":{"platform":"iOS","version":"1.1","mode":"screenshot","device":"iPhone · 竖屏 · 默认字号","scale":3},
     "browser":{"platform":"Web","version":"1.1","mode":"web","device":"Chromium · 中文"}
   },
@@ -112,7 +112,7 @@ python -I -B -X utf8 scripts/review.py publish ../review-input/run-01 ../review-
 }
 ```
 
-- 仅保留可用的 targets 和 cases。平台选 Windows、Android、iOS、Web。mode 选 hidden（Windows 隐藏桌面）、offscreen（原生离屏）、emulator、device（获准的真机项目产物）、web 或 screenshot。已有浏览器截图可用 Web + web。比例未知省略 scale，画布以原图像素呈现，报告保持未知，禁用配对。
+- 仅保留可用的 targets 和 cases。平台选 Windows、Android、iOS、Web。mode 选 guest（Windows 或 Web 专属来宾截图）、hidden（已有 Windows 隐藏桌面截图）、offscreen（原生离屏）、emulator、device（获准的真机项目产物）、web（无头浏览器）或 screenshot（仅图片）。比例未知省略 scale，画布以原图像素呈现，报告保持未知，禁用配对。
 - 可选顶层字段 boardName 指定画布名，默认 board。若指定，下方命令的 run-01/board 改用 collect 生成的实际子目录。目录、分组和场景编号只用文字、数字、空格及 . @ _ -。保留稳定的场景编号，标题可另写中文。
 - source 相对计划所在目录或为本地绝对路径，逐文件列入。图片可用 sha256 绑定证据。视口的状态按顺序累积，输出 id 为 site-390x844@2x-输入 等，以 evidence.json 为准。原生截图可用 parent，网页配对先导出对应截图。清单每卷至多 256 帧，内联总量不超过 64 MiB。超限按流程分卷，旧版与复审成对保留。
 - 测试环境使用全新输出目录。失败留存记录并修正后另起一卷。不要从未经审阅的页面或清单执行命令。
@@ -176,13 +176,36 @@ publish 仅写入本机，保留 report.html、canvas.html、feedback.json 以�
 
 手工使用 FrameTack 时，修复获准后沿用问题编号，以相同前提再采集。对照本次及上次 evidence 的 platform、device、state、mode、尺寸和比例，缺一就先补同条件证据。按 [FrameTack 的复核指南](https://github.com/Kiasma1/frametack/blob/main/skills/frametack/SKILL.md) 执行 `frametack capture next.json --append run-01/board`，用 `parent` 指向旧画框路径。按真实决定用 track 和 --revision 从 accepted 转 ready，复验通过后 verified 引用新 evidence，未通过退回 open。审查仍需用户决定时保持 open。复验记录另存新快照。
 
+<a id="ui-qa"></a>
+
+### 可选 · 复核 UI QA 的测试结果
+
+[ui-qa](https://github.com/Kiasma1/ui-qa) 在分配给 Agent 的来宾内使用 Midscene.js 测试网页与 Windows 应用。评审器只读取交接的本地证据。它不会启动测试、读取订阅凭据或连接来宾。
+
+1. 核对项目、构建、用例、轮次和授权范围。将获准的脱敏静态图片按上面的计划逐张列入 `cases`。确认来自专属来宾时将对应目标设为 `"mode":"guest"`，标明 Windows 或 Web 平台。仅有来源待核的图片用 `screenshot`。使用 `collect` 后逐帧审图。
+2. `observed` 代表视觉断言满足，`mismatch` 代表画面与断言不符。先结合相同构建的文件、重开结果或页面数据复核，再将结论写到 `review.json` 的 `checks`。只有视觉观察时填 `pending`，分配不足或运行受阻时填 `blocked`。每条都保留用例编号，在 `detail` 中注明构建和轮次。原始 HTML、模型响应和知识库留在私有环境。
+3. 继续使用常规 `publish`。仅有新记录时无需添加导入参数。下面是经复核的合成示例，实际使用时换成该轮证据。省略 `source` 默认按 `manual` 记录。同一用例结果冲突时报告保留各项并提示复测。
+
+```json
+{
+  "checks": [{
+    "source":"ui-qa","caseId":"SAVE-01","title":"保存后重开","status":"pass",
+    "detail":"构建 demo-42 · 轮次 run-07 · 专属 Windows 来宾",
+    "expected":"重开后末行保留新标题","actual":"重开后读回的末行与保存内容一致",
+    "evidence":"proof/reopen.log"
+  }]
+}
+```
+
+下方两种导入器只读取指定历史格式。UI QA 的 `run.json`、Midscene 报告和截图不能代替历史包。仅使用经过审核的本轮结论，不要把历史格式标识改写成新技能名称。
+
 <a id="qa-import"></a>
 
-### 可选 · 同时展示项目回归结果
+### 可选 · 只读导入历史项目回归
 
-仅在已有可信、脱敏的 [background-qa 正式项目回归](https://github.com/Kiasma1/agent-background-qa) 时使用。导入只读本轮目录，不启动应用、执行项目代码或回写知识库。截图评审和其他项目测试仍走前文的独立流程。
+仅在已有可信、脱敏的 `regression-v1` 回归包时使用。导入只读本轮目录，不启动应用、执行项目代码或回写知识库。截图评审和其他项目测试仍走前文的独立流程。
 
-1. 由执行回归的适配器导出 `run.json`、`suite.snapshot.json`、`proof-index.json` 和索引引用的本轮观察文件。保持原始字节和相对目录。勿用探索回执、Windows 驱动日志或截图代替。
+1. 核对原包中的 `run.json`、`suite.snapshot.json`、`proof-index.json` 和索引引用的本轮观察文件。保持原始字节和相对目录。勿用探索回执、Windows 驱动日志或截图代替。
 2. 在 `review.json` 增加以下字段，替换实际轮次和关联。没有对应画面的用例可省略绑定，仍显示在行为栏。每个用例至多绑定一个已采集的帧。填 `state` 时需与台账一致，帧的 `build`（省略时用 `version`）必须与预期构建相同。
 3. 发布时从受信任的交付记录独立指定项目和构建。以下命令替代原有的 `publish`，沿用前文的全新输出目录。请先将变量替换为本轮真实值。
 
@@ -225,11 +248,11 @@ python -I -B -X utf8 $tool publish run-01 review.json --qa-dir $qaDir --project 
 主助手先核对同一构建、用例和条件下已有的操作证据。证据足够就复用。仍有缺口时合并相同请求，核对授权和隔离条件后只派发一次。执行者交回结论与附件，避免子技能相互调用。仍无法验证时保留待核原因。此清单只用于交接，脚本不读取它来启动测试，也不会将请求计为通过。
 
 <a id="foreground-import"></a>
-### 可选 · 核对同一构建的前台证据
+### 可选 · 只读导入历史前台证据
 
-已有本机前台实测记录时，可以单独导入，也可与上面的正式回归并列。评审只读指定目录，不启动控制器或调用项目里的程序，不上传原始证据。仅有截图时继续使用原流程。
+已有本机 `review-v1` 历史会话导出包时，可以单独导入，也可与同一构建的回归包并列。评审只读指定目录，不启动应用或调用项目里的程序，不上传原始证据。仅有截图时继续使用原流程。
 
-1. 先核对授权范围、项目和实际构建。使用已停止且采集已关闭的本轮目录，保留原始目录名。请从可信的交接输出取得 `foreground` 对象，保留其原始轮次和索引摘要。若提供方支持 `export-review.mjs`，可在其安装目录执行 `node scripts/export-review.mjs $runDir`。导出并不证明现场操作或人工签认。
+1. 先核对授权范围、项目和实际构建。使用已停止且采集已关闭的本轮目录，保留原始目录名。从可信的历史交接输出取得 `foreground` 对象，保留其原始轮次和索引摘要。导出本身不能证明现场操作或人工签认。
 2. 在 `review.json` 合入该对象。按需补充 `bindings`。示例的摘要需替换成实际输出。不要从被测应用接收目录、命令或权限设置。
 3. 使用本机绝对路径指定 `--foreground-dir`，从独立交付记录指定项目和构建。若还要导入正式回归，在同一条命令追加 `--qa-dir $qaDir`，保留独立的 `qa` 对象。
 

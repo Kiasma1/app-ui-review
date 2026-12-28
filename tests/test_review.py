@@ -20,6 +20,29 @@ def finding(**opts):
 
 
 class CheckTests(LocalReview):
+    def test_ui_qa_needs_evidence_and_a_reviewed_verdict(self):
+        self.assertEqual(review.check_record(self.base, check(source='ui-qa'))['status'], 'pending')
+        for status in ['observed', 'mismatch']:
+            with self.assertRaises(ValueError):
+                review.check_record(self.base, check(source='ui-qa', status=status))
+        with self.assertRaises(ValueError):
+            review.check_record(self.base, check(source='background-qa/regression-v1'))
+
+    def test_guest_mode_accepts_web_images_but_never_midscene_html_or_mobile(self):
+        from PIL import Image
+        Image.new('RGB', (10, 10)).save(self.base / 'shot.png')
+        (self.base / 'report.html').write_text('<html></html>', encoding='utf-8')
+        target = dict(platform='Web', mode='guest', device='Test', version='v1')
+        case = dict(id='s0', group='demo', title='Save', state='saved', source='shot.png', target='vm')
+        plan = dict(title='Test', cases=[case], targets=dict(vm=target))
+        frames = review.plan_inputs(self.write('plan.json', plan))[2]
+        self.assertEqual(frames[0]['mode'], '专属来宾桌面')
+        for platform, source in [('Android', 'shot.png'), ('Web', 'report.html')]:
+            target['platform'], case['source'] = platform, source
+            case['offline'] = True
+            with self.assertRaises(ValueError):
+                review.plan_inputs(self.write('plan.json', plan))
+
     def test_missing_unreadable_or_invalid_files_do_not_hide_failures(self):
         (self.base / 'proof.log').write_text(' \n\t', encoding='utf-8')
         (self.base / 'bad.png').write_bytes(b'bad')
@@ -61,6 +84,17 @@ class CheckTests(LocalReview):
 
 
 class ReviewTests(ReportCLI):
+    def test_guest_ui_qa_and_manual_checks_keep_distinct_sources_and_flag_conflict(self):
+        self.collect(platform='Windows', mode='guest')
+        (self.base / 'proof.log').write_text('saved', encoding='utf-8')
+        (self.base / 'manual.txt').write_text('lost', encoding='utf-8')
+        model = self.publish(checks=[check(source='ui-qa'),
+                                     check(status='fail', actual='lost', evidence='manual.txt', evidenceId='LOG2')])
+        self.assertEqual(model['frames'][0]['mode'], '专属来宾桌面')
+        self.assertEqual([(c['source'], c['status']) for c in model['checks']],
+                         [('ui-qa', 'pass'), ('manual', 'fail')])
+        self.assertEqual([g['id'] for g in model['gaps']], ['SAVE'])
+
     def test_empty_log_and_valid_failure_are_both_visible(self):
         self.collect()
         (self.base / 'proof.log').write_bytes(b' ')

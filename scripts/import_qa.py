@@ -1,4 +1,4 @@
-"""Read an explicitly selected background-qa regression. Never run a project adapter."""
+"""Read an explicitly selected legacy regression-v1 bundle. Never run a project adapter."""
 from datetime import datetime
 import hashlib
 import json

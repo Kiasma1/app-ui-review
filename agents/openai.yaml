@@ -1,4 +1,4 @@
 interface:
   display_name: "App 界面评审"
-  short_description: "后台审核 Windows、手机 App 和 HTML 的全界面，生成可批注画布并复核修复"
-  default_prompt: "使用 $app-ui-review 在后台审核当前应用的所有可达界面和关键状态，生成我能逐项批注的画布，标明证据与未测项。"
+  short_description: "评审 Windows、手机应用和网页，生成可批注画布并复核修复"
+  default_prompt: "使用 $app-ui-review 评审当前应用的可达界面和关键状态，标明证据与未测项。需要操作网页或 Windows 应用时，用 $ui-qa 在获准的专属桌面上测试。生成我能逐项批注的画布。"

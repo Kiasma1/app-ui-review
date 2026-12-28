@@ -15,8 +15,8 @@
 ```mermaid
 flowchart LR
     R["app-ui-review<br/>统筹评审与复验"]
-    R -.-> Q["background-qa<br/>后台操作与取证"]
-    Q -.-> K["kiri-desktop<br/>隔离桌面或浏览器"]
+    R -.-> Q["ui-qa<br/>操作验证与结果回读"]
+    Q -.-> K["Midscene.js<br/>在 Agent 专属桌面操作"]
     R -.-> D["design-intelligence<br/>辅助视觉评审"]
     R -.-> H["frametack 技能<br/>画布操作指南"]
     H -.-> C["FrameTack CLI<br/>采集与导出"]
@@ -26,7 +26,7 @@ flowchart LR
 
 虚线表示按需协作，实线表示生成报告时的脚本调用。
 
-- **要操作应用**，可用 [background-qa](https://github.com/Kiasma1/agent-background-qa) 或项目已有测试取得截图和操作记录。需要独立的 Linux 桌面或 Chromium 时，`background-qa` 还可选用 [kiri-desktop](https://github.com/Kiasma1/kiri-desktop)。Windows 原生窗口仍需在 Windows 上验证。
+- **要操作应用**，可用 [ui-qa](https://github.com/Kiasma1/ui-qa) 测试 Windows 和网页，也可复用已获准的项目测试。宿主为每位 Agent 分配独立来宾，UI QA 核对归属后用 Midscene.js 操作。Windows 原生控件需要 Windows 来宾。缺少可用桌面时继续审阅现有证据，单列未测交互。
 - **要判断设计**，可用 `design-intelligence` 辅助检查信息层级、阅读顺序、对比度和遮挡。由能看图的 Agent 或人工对照原图做判断。
 - **要在图上讨论**，用 [FrameTack](https://github.com/Kiasma1/frametack) 导入截图、采集离线网页，并导出可批注的交互画布。配套的 [frametack 技能](https://github.com/Kiasma1/frametack/tree/main/skills/frametack) 提供审图和跟踪修复的操作指南，可按需安装。安装方法见[报告与画布](#报告与画布)。
 
@@ -150,6 +150,8 @@ frametack --help
 
 ### 可选的后续流程
 
-[按原问题复验](references/recheck.md)时保留原画布和离线副本，新结果另存。需要[导入可信的 background-qa 正式项目回归](references/workflow.md#qa-import)时，在评审文件中明确指定 `qa`，并给 `publish` 提供 `--qa-dir … --project … --build …`。报告分别显示导入的逐次结果、手工记录和视觉发现。行为检查通过不会自动关闭视觉问题。
+[按原问题复验](references/recheck.md)时保留原画布和离线副本，新结果另存。
 
-可用 [前台证据导入](references/workflow.md#foreground-import) 核对已结束的本机会话。使用 `publish --foreground-dir … --project … --build …` 并提供导出时的索引摘要。报告保留前后台各自的结果和冲突，默认不带前台观察原文及笔记内容。
+**[新的 UI QA 证据](references/workflow.md#ui-qa)**　Windows 和网页的专属来宾截图获准并脱敏后，用 `mode: "guest"` 采集。先核对构建和实际结果，例如重开后的文件内容。再将结果填入 `review.json` 的 `checks`，标记 `source: "ui-qa"`，附用例编号、预期、实测和相对证据路径，按常规流程发布。Midscene 原始 HTML 和模型响应留在私有环境。仅有视觉观察时，行为检查保留待核。
+
+**历史证据**　已有[回归包](references/workflow.md#qa-import)和[已结束的前台会话导出包](references/workflow.md#foreground-import)仍可分别通过 `--qa-dir` 和 `--foreground-dir` 按原格式只读导入。报告保留各自结果和冲突，供复测使用。行为通过不会自动关闭视觉问题。

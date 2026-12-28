@@ -15,8 +15,8 @@ App UI Review is an [Agent Skill](https://agentskills.io/specification) for Wind
 ```mermaid
 flowchart LR
     R["app-ui-review<br/>Plan and review"]
-    R -.-> Q["background-qa<br/>Run app tests"]
-    Q -.-> K["kiri-desktop<br/>Isolate the session"]
+    R -.-> Q["ui-qa<br/>Check behavior and results"]
+    Q -.-> K["Midscene.js<br/>Use the agent's assigned desktop"]
     R -.-> D["design-intelligence<br/>Assess the layout"]
     R -.-> H["frametack skill<br/>Guide annotations"]
     H -.-> C["FrameTack CLI<br/>Capture and export"]
@@ -26,7 +26,7 @@ flowchart LR
 
 Dotted lines show optional tools. Solid lines trace the calls required to generate a report.
 
-- **Exercise the app.** Use [background-qa](https://github.com/Kiasma1/agent-background-qa) or your project's tests to capture screens and record what happened. For an isolated Linux desktop or Chromium session, `background-qa` can use [kiri-desktop](https://github.com/Kiasma1/kiri-desktop). Test native Windows behavior on Windows.
+- **Exercise the app.** Use [ui-qa](https://github.com/Kiasma1/ui-qa) for Windows and web interactions, or reuse approved project tests. The host assigns an isolated guest to each agent. UI QA checks that assignment before using Midscene.js. Use a Windows guest for native Windows controls. If the guest is unavailable, review existing evidence and list the interactions that remain untested.
 - **Review the design.** The `design-intelligence` skill can help a reviewer check visual hierarchy, reading order, contrast, and overlaps. A person or an agent with vision should inspect the original images.
 - **Discuss a specific spot.** [FrameTack](https://github.com/Kiasma1/frametack) imports screenshots, captures offline HTML pages, and exports a board where you can pin comments. Its optional [agent skill](https://github.com/Kiasma1/frametack/tree/main/skills/frametack) explains how to review and track fixes. See [Reports and annotations](#reports-and-annotations) for setup.
 
@@ -155,6 +155,8 @@ For the integration tests, set `FRAMETACK_CLI` to the absolute path of `bin/fram
 
 ### Optional follow-up
 
-[Retest a finding](references/recheck.md) in a new snapshot. Keep the original board and offline copies. You can also [import a trusted background-qa project run](references/workflow.md#qa-import) with `publish --qa-dir … --project … --build …` and an explicit `qa` block in the review. The report separates imported attempts from manual checks and visual findings. A passing behavior check never closes a visual issue.
+[Retest a finding](references/recheck.md) in a new snapshot. Keep the original board and offline copies.
 
-[Import a closed foreground session](references/workflow.md#foreground-import) with a pinned local index and `publish --foreground-dir … --project … --build …`. Keep the original session on the same machine. The report shows separate foreground and background results, flags conflicting outcomes and omits foreground observations and note text by default.
+**New [UI QA evidence](references/workflow.md#ui-qa).** Collect approved, redacted screenshots from the assigned guest with `mode: "guest"` on Windows or Web. Verify the build and the actual result, such as the contents of a reopened file. Record each reviewed result in `review.json` under `checks` with `source: "ui-qa"`, the case ID, expected and actual results, and a relative evidence path. Publish normally. Keep raw Midscene HTML and model responses private. A visual observation alone cannot establish a behavior pass.
+
+**Older evidence.** Existing [regression bundles](references/workflow.md#qa-import) and [closed session exports](references/workflow.md#foreground-import) still work with `--qa-dir` and `--foreground-dir` respectively. These read-only importers require their original formats. The report keeps conflicting results visible for retesting. A passing behavior check never closes a visual issue.
