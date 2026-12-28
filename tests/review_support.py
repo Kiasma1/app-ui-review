@@ -51,7 +51,7 @@ class ReportCLI(LocalReview):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def collect(self, count=1, blank=False, platform='Web', mode='screenshot'):
+    def collect(self, count=1, blank=False, platform='Web', mode='screenshot', project=None):
         im = Image.new('RGB', (100, 60), 'white')
         if not blank:
             im.paste('navy', (0, 0, 50, 30))
@@ -60,6 +60,8 @@ class ReportCLI(LocalReview):
                       source='shot.png', target='web') for i in range(count)]
         plan = dict(title='Test', cases=cases,
                     targets=dict(web=dict(platform=platform, mode=mode, device='Test', version='v1', scale=1)))
+        if project is not None:
+            plan['project'] = project
         self.command('collect', self.write('plan.json', plan), self.run_dir)
         return json.loads((self.run_dir / 'evidence.json').read_text(encoding='utf-8'))
 

@@ -73,6 +73,22 @@ class Recheck(ReportCLI):
         report = (self.out / 'report.html').read_text(encoding='utf-8')
         return json.loads(re.search('<script type="application/json" id="data">(.*?)</script>',report,re.S)[1])
 
+    def test_initial_pairs_distinguish_reference_from_recheck_conditions(self):
+        Image.new('RGB', (100, 60), 'navy').save(self.base / 'old.png')
+        Image.new('RGB', (100, 60), 'teal').save(self.base / 'new.png')
+        old = dict(id='old', title='List', group='g', state='list', target='v1', source='old.png')
+        after = dict(old, target='v2', source='new.png', parent='old')
+        cases = [old, dict(after, id='same', target='v1'), dict(after, id='match'),
+                 dict(after, id='changed', theme='dark', font='large', input='other')]
+        plan = dict(title='Pairs', targets={'v1':target('v1'), 'v2':target('v2')}, cases=cases)
+        self.command('collect', self.write('plan.json', plan), self.run_dir)
+        before, same, match, changed = self.publish(reviewed=[])['frames']
+        self.assertIn('构建未变化', same['comparisonGap'])
+        self.assertEqual(match['comparisonGap'], '')
+        self.assertEqual(changed['comparisonGap'], comparison(before, changed))
+        for field in ('theme', 'font', 'input'):
+            self.assertIn(field, changed['comparisonGap'])
+
     def test_same_issue_id_distinct_frames_and_immutable_rerun(self):
         self.prepare()
         before = {f:f.read_bytes() for f in self.run_dir.rglob('*') if f.is_file()}

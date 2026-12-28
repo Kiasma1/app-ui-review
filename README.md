@@ -157,6 +157,6 @@ For the integration tests, set `FRAMETACK_CLI` to the absolute path of `bin/fram
 
 [Retest a finding](references/recheck.md) in a new snapshot. Keep the original board and offline copies.
 
-**New [UI QA evidence](references/workflow.md#ui-qa).** Collect approved, redacted screenshots from the assigned guest with `mode: "guest"` on Windows or Web. Verify the build and the actual result, such as the contents of a reopened file. Record each reviewed result in `review.json` under `checks` with `source: "ui-qa"`, the case ID, expected and actual results, and a relative evidence path. Publish normally. Keep raw Midscene HTML and model responses private. A visual observation alone cannot establish a behavior pass.
+**New [UI QA evidence](references/workflow.md#ui-qa).** Set `project` on the plan and the build identifier on the target. Collect approved guest screenshots. Use `publish run-01 review.json --ui-qa handoff.json` to verify the coordinator's reviewed checks and attachment digests. Keep raw Midscene HTML and model responses private. A visual observation alone cannot establish a behavioral pass.
 
 **Older evidence.** Existing [regression bundles](references/workflow.md#qa-import) and [closed session exports](references/workflow.md#foreground-import) still work with `--qa-dir` and `--foreground-dir` respectively. These read-only importers require their original formats. The report keeps conflicting results visible for retesting. A passing behavior check never closes a visual issue.
