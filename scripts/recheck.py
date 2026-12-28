@@ -6,7 +6,7 @@ import tempfile
 
 from attachments import local_bytes
 from dashboard import render
-from review import canvas, digest, extract, filename, findings, label, plan_inputs, read, require, save
+from review import canvas, comparison, digest, extract, filename, findings, label, plan_inputs, read, require, save
 
 
 def feedback(path):
@@ -17,18 +17,6 @@ def index(snapshot):
     notes = {(x['frame'], x['id']): x for x in snapshot['issues']}
     require(len(notes) == len(snapshot['issues']), '同一画框的批注编号重复')
     return notes
-
-
-def comparison(before, after):
-    fields = ('platform', 'device', 'theme', 'font', 'input', 'state', 'mode', 'width', 'height', 'scale')
-    different = [k for k in fields if not before.get(k) or before[k] != after.get(k)]
-    if different:
-        return '条件缺失或不符 · ' + '、'.join(different)
-    if not all(re.fullmatch('[0-9a-f]{64}', f.get('build', '')) for f in (before, after)):
-        return '缺构建 SHA-256'
-    if before['build'] == after['build']:
-        return '构建未变化'
-    return ''
 
 
 def snapshot(root, dest, evidence, online):
@@ -84,8 +72,9 @@ def append_frames(board, items, frames, old, revision):
             w, h = image.size
         ratio = frame['scale'] or 1
         frame.update(width=int(w / ratio + .5), height=int(h / ratio + .5))
-        if reason := comparison(before, frame):
-            frame.update(requestedParent=frame['parent'], parent='', comparisonGap=reason)
+        frame['comparisonGap'] = comparison(before, frame)
+        if frame['comparisonGap']:
+            frame.update(requestedParent=frame['parent'], parent='')
             del item['parent']
     with tempfile.TemporaryDirectory() as folder:
         job = Path(folder) / 'next.json'

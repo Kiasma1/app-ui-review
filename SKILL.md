@@ -30,4 +30,4 @@ description: "审阅 Windows、Android、iOS 和 Web 界面，支持截图评审
 
 按[UI QA 证据交接](references/workflow.md#ui-qa)核对构建、轮次、画面与实际读回结果。手工记录、UI QA 和已有的[历史回归包](references/workflow.md#qa-import)、[历史前台会话](references/workflow.md#foreground-import)分开记录，冲突需复测。原始日志、模型响应和笔记保留在私有环境，人工签认单列。
 
-需要本地报告且具备 [FrameTack CLI](https://github.com/Kiasma1/frametack) 时，按[计划与命令](references/workflow.md)用 `review.py collect` 建台账，审图后用 `publish` 提交实际看过的帧、稳定编号批注和测试证据。没有发现时保留空批注。实开报告、离线和本机回环画布，核对预览、批注、筛选、配对和反馈。保留画布及旧版原图，报告未测范围后结束。
+需要本地报告且具备 [FrameTack CLI](https://github.com/Kiasma1/frametack) 时，按[计划与命令](references/workflow.md)用 `review.py collect` 建台账，审图后用 `publish` 提交实际看过的帧、稳定编号批注和测试证据。没有发现时保留空批注。实开交付的报告，核对预览、批注、筛选和配对。交付离线副本或本机回环画布时再打开相应渠道核对反馈。保留画布及旧版原图，报告未测范围后结束。

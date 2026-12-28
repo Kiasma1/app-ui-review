@@ -292,6 +292,11 @@ function show(){
  $('meta').replaceChildren();
  for(const text of [f.platform,f.version,f.build?.slice(0,12),f.device,f.web?'':f.width+' × '+f.height,f.scale?f.scale+'×':''].filter(Boolean))add($('meta'),'span',text);
  $('source').textContent=[f.group,f.caseId,f.mode,f.reviewed?'已审阅':'未审阅'].filter(Boolean).join(' · ');
+ const pair=f.requestedParent||(other&&f.parent===other.id)?f:other;
+ if(pair){
+  const reason=pair.comparisonGap??'旧记录缺少配对核验';
+  add($('meta'),'span',reason?'仅供参考 · '+reason:'配对条件一致 · 仍需复验');
+ }
  $('preview').src=f.image;$('preview').alt=frameTitle(f);
  for(const id of ['swap','compare']){
   $(id).hidden=!other;$(id).textContent=f.parent===other?.id?'查看旧版':'查看新版';

@@ -84,6 +84,18 @@ def canvas(*args):
     return run.stdout
 
 
+def comparison(before, after):
+    fields = ('platform', 'device', 'theme', 'font', 'input', 'state', 'mode', 'width', 'height', 'scale')
+    different = [k for k in fields if not before.get(k) or before[k] != after.get(k)]
+    if different:
+        return '条件缺失或不符 · ' + '、'.join(different)
+    if not all(re.fullmatch('[0-9a-f]{64}', f.get('build', '')) for f in (before, after)):
+        return '缺构建 SHA-256'
+    if before['build'] == after['build']:
+        return '构建未变化'
+    return ''
+
+
 def plan_inputs(plan, previous=None):
     config = read(plan)
     label(config["title"])
@@ -139,6 +151,8 @@ def plan_inputs(plan, previous=None):
             spec = dict(id=name, caseId=key, title=title, group=group, state=step, device=device, version=version,
                         platform=platform, scale=ratio, mode=MODES[mode], sourceHash=sha,
                         frame=f"{group}/{name}.html", parent=case.get("parent", ""), web=web)
+            if "project" in config:
+                spec["project"] = label(config["project"])
             for field in ("build", "theme", "font", "input"):
                 if field in case or field in target:
                     spec[field] = label(case.get(field, target.get(field)))
@@ -182,6 +196,7 @@ def collect(args):
             require(frame["parents"] == [parent["frame"]] and
                     (parent["width"], parent["height"]) == (row["width"], row["height"]),
                     f"尺寸不匹配 {row['id']}")
+            row["comparisonGap"] = comparison(parent, row)
         data = (board / row["frame"]).read_bytes()
         row["hash"] = digest(data)
         _, image_hash = extract(data)
@@ -202,7 +217,7 @@ def extract(data):
     return hit[1].decode("ascii"), digest(base64.b64decode(hit[2], validate=True))
 
 
-def check_record(root, check):
+def check_record(root, check, frames=()):
     """A missing proof must never promote a pass or erase a reported failure."""
     reported = check["status"]
     require(reported in ("pass", "fail", "blocked", "untested", "pending"), "无效测试状态")
@@ -210,11 +225,18 @@ def check_record(root, check):
     require(source in ("manual", "ui-qa"), "行为记录来源仅支持 manual 或 ui-qa")
     record = dict(title=label(check["title"]), status=reported, reportedStatus=reported,
                   detail=label(check["detail"]), source=source)
-    for k in ("caseId", "evidenceId", "expected", "actual"):
+    for k in ("caseId", "evidenceId", "expected", "actual", "project", "build", "runId", "frameId"):
         if k in check:
-            record[k] = filename(check[k]) if k.endswith("Id") else label(check[k])
+            record[k] = filename(check[k]) if k in ("caseId", "evidenceId", "frameId") else label(check[k])
     if reported in ("pass", "fail"):
         try:
+            if source == "ui-qa":
+                require(all(k in record for k in ("project", "build", "runId")), "缺少项目、构建或轮次")
+                require(check.get("sha256"), "缺少交接时的附件摘要")
+                targets = {(f.get("project"), f.get("build", f.get("version"))) for f in frames
+                           if "frameId" not in record or f["id"] == record["frameId"]}
+                require(targets == {(record["project"], record["build"])},
+                        "项目、构建或画面不符或不唯一，保留原报，当前版本待核")
             sha = inspect_file(root, check.get("evidence"), check.get("sha256"))
             record["sha256"] = sha
             record.setdefault("evidenceId", sha[:16])
@@ -225,6 +247,38 @@ def check_record(root, check):
             if reported == "pass":
                 record["status"] = "pending"
     return record
+
+
+def comparison_gaps(checks, frames):
+    """Compare all proven observations, including manual-only pairs, without changing verdicts."""
+    by_frame = {f["id"]: f for f in frames}
+    by_case = {}
+    for row in checks:
+        if row.get("caseId"):
+            by_case.setdefault(row["caseId"], []).append(row)
+
+    for cid, rows in by_case.items():
+        outcomes = set()
+        contexts = {}
+        for row in rows:
+            if row.get("proofGap") or row["status"] not in ("pass", "fail"):
+                continue
+            outcomes.add(row["status"])
+            frame = by_frame.get(row.get("frameId"))
+            if (not frame or not frame.get("state") or not row.get("project")
+                    or frame.get("project", row["project"]) != row["project"] or not row.get("build")
+                    or row["build"] != frame.get("build", frame.get("version"))):
+                continue
+            key = (row["project"], row["build"], frame["id"])
+            contexts.setdefault(key, set()).add(row["status"])
+        if any(r.get("proofGap") or r["status"] in ("pending", "untested", "blocked", "flaky")
+               for r in rows if r["source"] in ("ui-qa", "manual")):
+            yield dict(id=cid, title="行为证据不足", reason="保留原报，待核、缺证、未测或受阻记录不参与结果比较")
+        if len(outcomes) == 2:
+            if any(len(statuses) == 2 for statuses in contexts.values()):
+                yield dict(id=cid, title="行为结果不一致", reason="同一项目、构建和画面出现通过与失败，需按原条件补测")
+            else:
+                yield dict(id=cid, title="行为条件待核", reason="项目、构建或关联画面不同或缺失，请先核对测试条件")
 
 
 def duplicate_reviews(review, evidence):
@@ -284,8 +338,43 @@ def findings(result, ids, links):
     return issues, alerts
 
 
+OUTPUTS = ("canvas.html", "report.html", "feedback.json")
+
+
+def move_exclusive(src, dest):
+    # Windows rename refuses existing paths, including on volumes without hard links.
+    if os.name == "nt":
+        os.rename(src, dest)
+    else:
+        os.link(src, dest)
+        src.unlink()
+
+
+def deliver(root, staged, pending, marker):
+    """Publish complete files exclusively. A retry must reproduce the same bytes."""
+    outputs = {name: digest((staged / name).read_bytes()) for name in OUTPUTS}
+    marker = dict(marker, outputs=outputs)
+    if pending.exists():
+        require(read(pending) == marker, "待交付版本已变化，保留上次输出")
+    else:
+        save(staged / pending.name, marker)
+        move_exclusive(staged / pending.name, pending)
+    missing = []
+    for name in OUTPUTS:
+        dest = root / name
+        if os.path.lexists(dest):
+            require(not dest.is_symlink() and dest.is_file() and digest(dest.read_bytes()) == outputs[name],
+                    f"已交付文件已变化，保留原件 {name}")
+        else:
+            missing.append(name)
+    for name in missing:
+        move_exclusive(staged / name, root / name)
+    pending.unlink()
+
+
 def publish(args):
-    root, review = args.folder, read(args.review)
+    root, raw_review = args.folder, args.review.read_bytes()
+    review = json.loads(raw_review.decode("utf-8-sig"))
     evidence = read(root / "evidence.json")
     board = root / filename(evidence.get("boardName", "board"))
     frames = evidence["frames"]
@@ -301,7 +390,6 @@ def publish(args):
         require(digest(data) == f["hash"], f"审图后画面已改变 {f['id']}")
         f["image"], _ = extract(data)
         f["reviewed"] = f["id"] in reviewed
-    checks = [check_record(args.review.parent, c) for c in review.get("checks", [])]
     duplicates = duplicate_reviews(review, evidence)
     gaps = list(evidence["gaps"])
     for d in duplicates:
@@ -314,6 +402,17 @@ def publish(args):
     has_foreground = "foreground" in review or foreground_dir is not None or include_text
     wrong = {d["pair"][1] for d in duplicates if d["status"] == "wrong"}
     eligible = [f for f in frames if f["id"] not in wrong]
+
+    checks = [check_record(args.review.parent, c, eligible) for c in review.get("checks", [])]
+
+    handoff = getattr(args, "ui_qa", None)
+    if handoff:
+        raw_handoff = handoff.read_bytes()
+        packet = json.loads(raw_handoff.decode("utf-8-sig"))
+        rows = packet.get("checks") if isinstance(packet, dict) else None
+        require(isinstance(rows, list) and rows and all(isinstance(r, dict) and r.get("source") == "ui-qa"
+                                                        for r in rows), "需要已复核的 UI QA 交接记录")
+        checks.extend(check_record(handoff.parent, c, eligible) for c in rows)
 
     def append_run(run):
         gaps.extend(run["gaps"])
@@ -328,26 +427,32 @@ def publish(args):
         foreground = import_foreground(foreground_dir, project, build, review.get("foreground"), eligible, include_text)
         append_run(foreground)
         foreground_notes = foreground.get("notes")
-    outcomes = {}
-    for case in checks:
-        if case.get("caseId"):
-            outcomes.setdefault(case["caseId"], set()).add(case["status"])
-    for cid, statuses in outcomes.items():
-        if len(statuses) > 1:
-            gaps.append(dict(id=cid, title="行为结果不一致", reason="保留各来源记录，需按原条件补测"))
+    gaps.extend(comparison_gaps(checks, eligible))
     notes, links = pins(review, by_id, reviewed, evidence["alerts"])
-    require(not (root / "report.html").exists() and not (root / "canvas.html").exists(),
-            "保留旧评审。后续反馈用 frametack feedback、track、export")
+    pending = root / ".publish-pending.json"
+    resume = os.path.lexists(pending)
+    if resume:
+        require(pending.is_file() and not pending.is_symlink(), "待交付回执无效")
+    else:
+        require(not any(os.path.lexists(root / name) for name in OUTPUTS),
+                "保留旧评审。后续反馈用 frametack feedback、track、export")
     current = json.loads(canvas("feedback", board, "--json"))
     # If export was interrupted, only resume the identical annotated revision.
     receipt = root / "annotation-receipt.json"
-    marker = dict(revision=current["revision"], review=digest(args.review.read_bytes()))
+    marker = dict(revision=current["revision"], review=digest(raw_review))
+    if handoff:
+        marker["uiQa"] = digest(raw_handoff)
+    if resume:
+        prior = read(pending)
+        require(isinstance(prior, dict) and prior.get("uiQa") == marker.get("uiQa")
+                and all(prior.get(k) == v for k, v in marker.items()),
+                "待交付的修订或评审已变化，保留原件")
     if current["revision"] != evidence["revision"]:
         require(receipt.is_file() and read(receipt) == marker, "画布已有外部更改，先核对新反馈")
     with tempfile.TemporaryDirectory() as tmp:
         job = Path(tmp) / "findings.json"
         save(job, notes)
-        if current["revision"] == evidence["revision"]:
+        if current["revision"] == evidence["revision"] and not resume:
             result = json.loads(canvas("audit", board, "--revision", current["revision"], "--findings", job))
             if result["revision"] != evidence["revision"]:
                 save(receipt, dict(marker, revision=result["revision"]))
@@ -363,12 +468,10 @@ def publish(args):
         page = Path(tmp) / "canvas.html"
         canvas("export", board, "--out", page)
         back = json.loads(canvas("feedback", page, "--json"))
-        require(all(result[k] == back[k] for k in ["issues", "frames"]), "离线回读不一致")
+        require(all(result[k] == back[k] for k in ["revision", "issues", "frames"]), "离线回读不一致")
         render(model, Path(tmp) / "report.html")
-        for name in ["canvas.html", "report.html"]:
-            with (root / name).open("xb") as dest:
-                dest.write((Path(tmp) / name).read_bytes())
-    save(root / "feedback.json", back)
+        save(Path(tmp) / "feedback.json", back)
+        deliver(root, Path(tmp), pending, dict(marker, revision=result["revision"]))
     return dict(captured=len(frames), reviewed=len(reviewed), gaps=len(model["gaps"]),
                 alerts=len(alerts), findings=len(issues), duplicates=len(duplicates),
                 counts=result["counts"], report=str(root / "report.html"), board=str(board))
@@ -390,7 +493,8 @@ def main():
     p = subs.add_parser("publish", help="整理已审画面和测试证据，离线生成评审报告与画布")
     p.add_argument("folder", type=Path)
     p.add_argument("review", type=Path)
-    p.add_argument("--qa-dir", type=Path, help="仅导入历史 regression-v1 项目回归包，新的 ui-qa 记录请填 checks")
+    p.add_argument("--ui-qa", type=Path, help="导入 ui-qa 的已复核 checks，附件相对交接文件")
+    p.add_argument("--qa-dir", type=Path, help="仅导入历史 regression-v1 项目回归包，新的 ui-qa 记录用 --ui-qa")
     p.add_argument("--foreground-dir", type=Path, help="仅导入历史 review-v1 前台会话，填写已结束的本机目录绝对路径")
     p.add_argument("--foreground-text", action="store_true", help="仅在已脱敏后附上前台预期和观察短文本")
     p.add_argument("--project", help="本次评审预期项目")

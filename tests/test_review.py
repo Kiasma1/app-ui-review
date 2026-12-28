@@ -1,6 +1,9 @@
+from pathlib import Path
 import hashlib
 import json
 import unittest
+import subprocess
+import sys
 
 from review_support import LocalReview, ReportCLI
 import review
@@ -84,16 +87,139 @@ class CheckTests(LocalReview):
 
 
 class ReviewTests(ReportCLI):
+    def test_existing_feedback_stops_before_annotations_or_html(self):
+        evidence = self.collect()
+        target = self.run_dir / 'feedback.json'
+        target.write_bytes(b'previous')
+        self.publish(issues=[finding()], error='保留旧评审')
+        self.assertEqual(target.read_bytes(), b'previous')
+        self.assertFalse(list(self.run_dir.glob('*.html')))
+        live = json.loads(self.frame('feedback', self.run_dir / 'board', '--json'))
+        self.assertEqual(live['revision'], evidence['revision'])
+
+    def interrupt_publish(self, issues, when='before'):
+        self.collect()
+        args = ['publish', self.run_dir, self.write('review.json', dict(
+            summary='Synthetic', reviewed=['s0'], issues=issues))]
+        # Kill a separate CLI process around the last publish. No finally block runs.
+        script = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv.pop(1))
+when = sys.argv.pop(1)
+import review
+move = review.move_exclusive
+def interrupt(src, dst):
+    last = Path(dst).name == 'feedback.json'
+    if last and when == 'before':
+        os._exit(71)
+    move(src, dst)
+    if last and when == 'after':
+        os._exit(71)
+review.move_exclusive = interrupt
+review.main()
+"""
+        result = subprocess.run([sys.executable, '-I', '-B', '-c', script,
+                                 Path(review.__file__).parent, when, *args], cwd=self.base, timeout=60)
+        self.assertEqual(result.returncode, 71)
+        return args
+
+    def test_resume_only_an_identical_interrupted_export(self):
+        args = self.interrupt_publish([finding()])
+        page = self.run_dir / 'report.html'
+        original = page.read_bytes()
+        self.assertFalse((self.run_dir / 'feedback.json').exists())
+        page.write_bytes(b'changed')
+        self.command(*args, error='已变化')
+        self.assertEqual(page.read_bytes(), b'changed')
+        page.write_bytes(original)
+        self.publish(summary='different', issues=[finding()], error='已变化')
+        model = self.publish(issues=[finding()])
+        self.assertEqual(page.read_bytes(), original)
+        self.assertEqual(len(model['issues']), 1)
+        self.assertEqual(json.loads((self.run_dir / 'feedback.json').read_text(encoding='utf-8'))['revision'],
+                         model['revision'])
+        self.publish(issues=[finding()], error='保留旧评审')
+
+    def test_resume_after_last_write_only_clears_the_receipt(self):
+        args = self.interrupt_publish([finding()], when='after')
+        paths = [self.run_dir / name for name in ('canvas.html', 'report.html', 'feedback.json')]
+        before = [(p.stat().st_mtime_ns, p.read_bytes()) for p in paths]
+        self.command(*args)
+        self.assertEqual(before, [(p.stat().st_mtime_ns, p.read_bytes()) for p in paths])
+        self.assertFalse((self.run_dir / '.publish-pending.json').exists())
+        self.command(*args, error='保留旧评审')
+
+    def test_pending_export_without_annotations_rejects_new_pins_before_mutation(self):
+        self.interrupt_publish([])
+        self.publish(issues=[finding()], error='已变化')
+        model = self.publish()
+        self.assertEqual(model['issues'], [])
+
+    def test_manual_conflicts_require_matching_conditions_and_valid_evidence(self):
+        self.collect(count=2)
+        (self.base / 'proof.log').write_text('saved', encoding='utf-8')
+        (self.base / 'lost.log').write_text('lost', encoding='utf-8')
+        passed = check(project='Notes', build='v1', frameId='s0')
+        failed = dict(passed, status='fail', actual='lost', evidence='lost.log', evidenceId='LOG2')
+        checks = []
+        for cid, second in [
+                ('conflict', failed), ('other-project', dict(failed, project='Other')),
+                ('other-build', dict(failed, build='v2')), ('other-state', dict(failed, frameId='s1')),
+                ('legacy', check(status='fail', actual='lost', evidence='lost.log')),
+                ('missing', dict(failed, evidence='absent.txt')), ('pending', dict(failed, status='pending')),
+                ('untested', dict(failed, status='untested')), ('blocked', dict(failed, status='blocked')),
+                ('consistent', passed)]:
+            checks.extend([dict(passed, caseId=cid), dict(second, caseId=cid)])
+        model = self.publish(checks=checks)
+        self.assertEqual(len(model['checks']), len(checks))
+        self.assertCountEqual([(g['id'], g['title']) for g in model['gaps']], [
+            ('conflict', '行为结果不一致'),
+            *((cid, '行为条件待核') for cid in ['other-project', 'other-build', 'other-state', 'legacy']),
+            *((cid, '行为证据不足') for cid in ['missing', 'pending', 'untested', 'blocked'])])
+
     def test_guest_ui_qa_and_manual_checks_keep_distinct_sources_and_flag_conflict(self):
-        self.collect(platform='Windows', mode='guest')
+        self.collect(platform='Windows', mode='guest', project='Notes')
         (self.base / 'proof.log').write_text('saved', encoding='utf-8')
         (self.base / 'manual.txt').write_text('lost', encoding='utf-8')
-        model = self.publish(checks=[check(source='ui-qa'),
-                                     check(status='fail', actual='lost', evidence='manual.txt', evidenceId='LOG2')])
+        context = dict(project='Notes', build='v1', frameId='s0')
+        model = self.publish(checks=[
+            check(**context, source='ui-qa', runId='r1', sha256=hashlib.sha256(b'saved').hexdigest()),
+            check(**context, status='fail', actual='lost', evidence='manual.txt', evidenceId='LOG2')])
         self.assertEqual(model['frames'][0]['mode'], '专属来宾桌面')
         self.assertEqual([(c['source'], c['status']) for c in model['checks']],
                          [('ui-qa', 'pass'), ('manual', 'fail')])
         self.assertEqual([g['id'] for g in model['gaps']], ['SAVE'])
+
+    def test_handoff_rejects_untagged_manual_records(self):
+        self.collect()
+        self.command('publish', self.run_dir, self.write('review.json', dict(summary='demo',
+                     reviewed=['s0'], issues=[])), '--ui-qa', self.write('qa.json', dict(checks=[check()])),
+                     error='UI QA')
+        self.assertFalse((self.run_dir / 'report.html').exists())
+
+    def test_guest_proof_is_bound_before_comparing_runs(self):
+        self.collect(platform='Web', mode='guest', project='Notes')
+        (self.base / 'proof.log').write_bytes(b'saved')
+        good = check(source='ui-qa', project='Notes', build='v1', runId='first', frameId='s0',
+                     sha256=hashlib.sha256(b'saved').hexdigest())
+        rows = [dict(good, caseId=cid, **change) for cid, change in [
+            ('ok', {}), ('stale', dict(build='v0')), ('other', dict(project='other')),
+            ('changed', dict(sha256='f' * 64)), ('frame', dict(frameId='unknown')),
+            ('old-failure', dict(build='v0', status='fail'))]]
+        for key in ('sha256', 'project', 'build', 'runId', 'frameId'):
+            item = dict(good, caseId='without-' + key)
+            del item[key]
+            rows.append(item)
+        rows.extend([good, dict(good, status='pending', runId='next')])
+        model = self.publish(checks=rows)
+        actual = model['checks']
+        self.assertEqual([r['status'] for r in actual], ['pass'] + ['pending'] * 4 + ['fail'] +
+                         ['pending'] * 4 + ['pass', 'pass', 'pending'])
+        self.assertEqual(actual[0]['runId'], 'first')
+        self.assertEqual(actual[1]['reportedStatus'], 'pass')
+        self.assertTrue(actual[5]['proofGap'])
+        self.assertNotIn('行为结果不一致', [g['title'] for g in model['gaps']])
 
     def test_empty_log_and_valid_failure_are_both_visible(self):
         self.collect()

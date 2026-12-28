@@ -91,7 +91,7 @@ python -I -B -X utf8 scripts/review.py publish ../review-input/run-01 ../review-
 
 ### 1　准备 plan.json
 
-每个原生场景一张本地原图，移动与 Windows 可同卷。每个来源填写构建版本和环境。配对时 device 写明设备、方向、主题、字体和输入条件，state 是同一任务在同一状态的稳定标识。parent 指向前面已声明的旧版场景 id。模板中的未测项应换成真实缺口。
+每个原生场景一张本地原图，移动与 Windows 可同卷。每个来源填写构建版本和环境。配对时 device 写明设备和方向，state 是同一任务在同一状态的稳定标识。parent 指向前面已声明的旧版场景 id。模板中的未测项应换成真实缺口。
 
 ```json
 {
@@ -138,6 +138,8 @@ python -I -B -X utf8 $tool collect plan.json run-01
 
 #### 采集质量和行为检查
 
+计划复验时在首轮 target 或 case 中记录已知的 theme、font、input、scale 和实际构建 SHA-256。缺少可比条件、构建摘要缺失或相同的画面对比仅供参考，原因见 comparisonGap。单图直审无需补齐这些条件。
+
 一个场景（`caseId`）可生成多个视口或步骤帧。审图用各自的帧 `id`。采集告警保留在原画布，报告按画框和批注编号分开显示。确认是产品问题后，在同一画框新增独立编号的视觉发现并用 `alertId` 指向原告警，例如 `"alertId":"auto-blank"`。不要重复提交自动批注。
 
 以下为 `review.json` 的可选片段。仅在台账含该重复对时填写 `duplicates`，保留原顺序。未填写时默认为 `pending`（待核），核实后选 `expected`（预期相同）或 `wrong`（后帧误采），填写原因。误采自动列入覆盖缺口。单帧误采则在计划另记缺口，保留原件重新取证。
@@ -174,7 +176,9 @@ publish 仅写入本机，保留 report.html、canvas.html、feedback.json 以�
 
 复验时先读[按版本回读与复验](recheck.md)。用 `review.py recheck` 时由脚本在新目录完成追加与回读，不要预先改动旧画布。
 
-手工使用 FrameTack 时，修复获准后沿用问题编号，以相同前提再采集。对照本次及上次 evidence 的 platform、device、state、mode、尺寸和比例，缺一就先补同条件证据。按 [FrameTack 的复核指南](https://github.com/Kiasma1/frametack/blob/main/skills/frametack/SKILL.md) 执行 `frametack capture next.json --append run-01/board`，用 `parent` 指向旧画框路径。按真实决定用 track 和 --revision 从 accepted 转 ready，复验通过后 verified 引用新 evidence，未通过退回 open。审查仍需用户决定时保持 open。复验记录另存新快照。
+交付三份文件时中断，且目录保有 `.publish-pending.json` 时，保留原目录并按相同参数重试。脚本只补齐内容一致的缺失文件。若批注已写入但回执未保存、画布被改动或输入已变化，请先核对反馈，必要时另建评审，不覆盖原件。
+
+手工使用 FrameTack 时，修复获准后沿用问题编号，以相同前提再采集。对照本次及上次 evidence 的 platform、device、theme、font、input、state、mode、尺寸和比例，缺一就先补同条件证据。按 [FrameTack 的复核指南](https://github.com/Kiasma1/frametack/blob/main/skills/frametack/SKILL.md) 执行 `frametack capture next.json --append run-01/board`，用 `parent` 指向旧画框路径。按真实决定用 track 和 --revision 从 accepted 转 ready，复验通过后 verified 引用新 evidence，未通过退回 open。审查仍需用户决定时保持 open。复验记录另存新快照。
 
 <a id="ui-qa"></a>
 
@@ -182,22 +186,11 @@ publish 仅写入本机，保留 report.html、canvas.html、feedback.json 以�
 
 [ui-qa](https://github.com/Kiasma1/ui-qa) 在分配给 Agent 的来宾内使用 Midscene.js 测试网页与 Windows 应用。评审器只读取交接的本地证据。它不会启动测试、读取订阅凭据或连接来宾。
 
-1. 核对项目、构建、用例、轮次和授权范围。将获准的脱敏静态图片按上面的计划逐张列入 `cases`。确认来自专属来宾时将对应目标设为 `"mode":"guest"`，标明 Windows 或 Web 平台。仅有来源待核的图片用 `screenshot`。使用 `collect` 后逐帧审图。
-2. `observed` 代表视觉断言满足，`mismatch` 代表画面与断言不符。先结合相同构建的文件、重开结果或页面数据复核，再将结论写到 `review.json` 的 `checks`。只有视觉观察时填 `pending`，分配不足或运行受阻时填 `blocked`。每条都保留用例编号，在 `detail` 中注明构建和轮次。原始 HTML、模型响应和知识库留在私有环境。
-3. 继续使用常规 `publish`。仅有新记录时无需添加导入参数。下面是经复核的合成示例，实际使用时换成该轮证据。省略 `source` 默认按 `manual` 记录。同一用例结果冲突时报告保留各项并提示复测。
+1. 在采集计划顶层填写稳定的 `project`，在目标或场景填实际的 `build`，缺省时采用目标 `version`。只有确认来自专属来宾的 Windows 或 Web 图片才标记 `mode: "guest"`。按原流程 collect、逐帧审图，记录 reviewed 和 issues。
+2. 协调者按 [ui-qa 导出说明](https://github.com/Kiasma1/ui-qa#可选的界面评审交接)核对实际读回，导出 `handoff.json`。附件相对该文件，保留原 SHA-256。视觉观察不能代替功能结论。
+3. 执行 `python -I -B scripts/review.py publish run-01 review.json --ui-qa handoff.json`。也可直接用原 `review.json` 的 checks（附件相对评审文件），同一记录只提供一次。仅手工记录省略 source。旧回归和前台包仍用下方原参数。
 
-```json
-{
-  "checks": [{
-    "source":"ui-qa","caseId":"SAVE-01","title":"保存后重开","status":"pass",
-    "detail":"构建 demo-42 · 轮次 run-07 · 专属 Windows 来宾",
-    "expected":"重开后末行保留新标题","actual":"重开后读回的末行与保存内容一致",
-    "evidence":"proof/reopen.log"
-  }]
-}
-```
-
-下方两种导入器只读取指定历史格式。UI QA 的 `run.json`、Midscene 报告和截图不能代替历史包。仅使用经过审核的本轮结论，不要把历史格式标识改写成新技能名称。
+每条 ui-qa 实测记录携带 `project`、`build`、`runId`、`caseId`、预期、观察和原附件摘要。有画面时填 `frameId`，无画面时仅接受本卷唯一项目和构建。无法核对的通过降为待核，失败保留并说明缺口。比较同一项目、构建、用例与有效画面上的相反实测，轮次用于追溯。未测、受阻和待核不会制造冲突。旧记录中的 detail 不用来推断版本。结论仍由评审者核实。
 
 <a id="qa-import"></a>
 
